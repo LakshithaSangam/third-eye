@@ -286,6 +286,16 @@ function PhoneStep({ onDone }: { onDone: () => void }) {
 /*  Step 2 — government ID + selfie (simulated verification)           */
 /* ------------------------------------------------------------------ */
 
+/** a labelled placeholder image so the demo can skip real uploads */
+const demoImage = (label: string, bg: string) =>
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">` +
+      `<rect width="400" height="300" fill="${bg}"/>` +
+      `<text x="200" y="150" font-family="monospace" font-size="20" fill="#ffffff" ` +
+      `text-anchor="middle" dominant-baseline="middle">${label}</text></svg>`,
+  )
+
 function IdStep({ onDone }: { onDone: () => void }) {
   const kyc = useKyc()
   const [type, setType] = useState<IdType>('aadhaar')
@@ -303,6 +313,15 @@ function IdStep({ onDone }: { onDone: () => void }) {
   // The format hint still shows, but a mismatch no longer blocks verification.
   const numberValid = useMemo(() => number.trim().length >= 4, [number])
   const canSubmit = numberValid && !!doc && !!selfie
+
+  // one tap to fill a sample number, ID photo and selfie, like the 123456 OTP
+  const fillDemo = () => {
+    setType('aadhaar')
+    setNumber('1234 5678 9012')
+    setDoc(demoImage('SAMPLE ID DOCUMENT', '#153B50'))
+    setSelfie(demoImage('SAMPLE SELFIE', '#2E7D9A'))
+    setFormError(null)
+  }
 
   const run = async () => {
     if (!canSubmit || !doc || !selfie) {
@@ -383,6 +402,16 @@ function IdStep({ onDone }: { onDone: () => void }) {
             Simulated verification for this MVP. No data leaves your browser.
           </p>
         </div>
+      </div>
+
+      <div className="mt-4 flex items-center justify-between gap-3 rounded-lg bg-amber-soft px-3 py-2">
+        <p className="text-[11.5px] font-medium leading-relaxed text-amber-ink">
+          Demo mode. Nothing is checked against a registry. Use any number and any photos, or tap to
+          fill a sample.
+        </p>
+        <Button variant="secondary" size="sm" onClick={fillDemo} className="shrink-0">
+          Fill demo ID
+        </Button>
       </div>
 
       <div className="mt-4 space-y-4">
