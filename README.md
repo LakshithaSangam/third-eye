@@ -62,7 +62,12 @@ Potholes, overflowing drains, dead streetlights and dangerous junctions get repo
 
 <video src="https://github.com/LakshithaSangam/third-eye/raw/main/docs/demo-part-2.mp4" controls width="100%"></video>
 
-If the players do not load: [part 1](docs/demo-part-1.mp4) · [part 2](docs/demo-part-2.mp4).
+<video src="https://github.com/LakshithaSangam/third-eye/raw/main/docs/demo-part-3.mp4" controls width="100%"></video>
+
+<video src="https://github.com/LakshithaSangam/third-eye/raw/main/docs/demo-part-4.mp4" controls width="100%"></video>
+
+If the players do not load, download the clips directly:
+[part 1](docs/demo-part-1.mp4) · [part 2](docs/demo-part-2.mp4) · [part 3](docs/demo-part-3.mp4) · [part 4](docs/demo-part-4.mp4)
 
 ## Screenshots
 
