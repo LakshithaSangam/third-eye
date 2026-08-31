@@ -56,21 +56,30 @@ Potholes, overflowing drains, dead streetlights and dangerous junctions get repo
 
 ---
 
-## Screenshots
-
-> Add images to `docs/screenshots/` and link them here, or drag them straight into this section using the GitHub web editor.
-
-| Dashboard | Live Civic Map | Nearby feed |
-|---|---|---|
-| _dashboard.png_ | _map.png_ | _nearby.png_ |
-
-| Review Queue | Ward Analytics | Evidence PDF |
-|---|---|---|
-| _review-queue.png_ | _analytics.png_ | _evidence.png_ |
-
 ## Demo video
 
-> Upload the walkthrough recording by dragging the `.mp4` into this section in the GitHub web editor (GitHub hosts it for you). Keep the file out of the repo.
+<video src="https://github.com/LakshithaSangam/third-eye/raw/main/docs/demo-part-1.mp4" controls width="100%"></video>
+
+<video src="https://github.com/LakshithaSangam/third-eye/raw/main/docs/demo-part-2.mp4" controls width="100%"></video>
+
+If the players do not load: [part 1](docs/demo-part-1.mp4) · [part 2](docs/demo-part-2.mp4).
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/dashboard.png" width="49%" alt="Dashboard" />
+  <img src="docs/screenshots/live-map.png" width="49%" alt="Live Civic Map" />
+</p>
+<p align="center">
+  <img src="docs/screenshots/nearby.png" width="49%" alt="Nearby community feed" />
+  <img src="docs/screenshots/review-queue.png" width="49%" alt="Officer review queue" />
+</p>
+<p align="center">
+  <img src="docs/screenshots/analytics.png" width="49%" alt="Ward analytics" />
+  <img src="docs/screenshots/evidence-pdf.png" width="49%" alt="Generated evidence PDF" />
+</p>
+
+> Screenshot files are not in this repo yet. Save the PNGs into `docs/screenshots/` with the names above and push, and they will render here.
 
 ---
 
