@@ -1,0 +1,124 @@
+# Third Eye
+
+**Civic intelligence for the ward.** Report a road defect or a traffic violation from your phone, and track it all the way to a fix. Built by team **CityEyes** for NexHack 2.0.
+
+Third Eye pairs citizen reporting with a two-stage AI pipeline: **Stage 1** locates and classifies the issue, **Stage 2** scores whether the evidence is genuine. The second stage can hold a report for review, but it never relabels the first. Where a model cannot decide, the app asks a human and says so.
+
+---
+
+## Why it exists
+
+Potholes, overflowing drains, dead streetlights and dangerous junctions get reported to nobody, or to a form that goes nowhere. Third Eye turns a photo and a location into a tracked municipal record, ranks wards by need, and gives officers a clean queue instead of a WhatsApp forward.
+
+---
+
+## Features
+
+### For citizens
+- **Report a civic issue** — camera or upload, GPS and timestamp captured automatically, one or more categories, tap the defect on the photo to mark it.
+- **Report an emergency without a photo** — fire, accident, fallen tree: filed instantly as an unverified citizen report, trusted once neighbours confirm it.
+- **Report a traffic violation** — upload a junction photo or short clip; an on-device model boxes every road user, you tag the violation and tap the rider.
+- **Live Civic Map** — every open report by severity, with ward areas and clustering.
+- **Nearby** — a community feed of who reported what in your locality, their Civic Trust score and trust badge, distance, and status, plus a radar view and Smart Civic Alerts as you move.
+- **Evidence Reports** — signed-off municipal inspection PDFs with before/after imagery, detection results, GPS and a QR link back to the live record.
+- **Profile** — Civic Trust score, contribution record, KYC identity verification, ward leaderboard.
+- Installable **PWA**, light / dark / system themes, one-tap **demo city** to explore every page populated.
+
+### Detection and AI
+- **Two-stage pipeline**, shown as a panel under every result:
+  `Image → Stage 1 detection → Stage 2 authenticity → confidence & severity → report`
+- **Civic detection** — the reporter taps the defect, or a saliency pass suggests a spot to confirm. A regular or symmetric surface (a drain grate, a manhole cover) is rejected as *not a pothole* instead of boxed as one. Severity is graded from the image, not entered by the citizen.
+- **Traffic detection** — real on-device object detection with **TensorFlow.js + COCO-SSD**: people, motorcycles, cars, buses and trucks, with real confidence and a real count. Compliant road users are drawn green; the tagged violation snaps to the nearest detected rider and turns red. Helmet, seatbelt and signal state are not COCO classes, so that call stays citizen-tagged and officer-confirmed.
+- **Authenticity engine** — AI-generated-image check, perceptual-hash duplicate and web-reuse match, GPS and landmark validation, capture-metadata check, combined into a score out of 100. Below the threshold (default 70) a report is held in **Pending Authenticity Review** and kept out of the public map, analytics and alerts.
+
+### For the municipality
+- **Ward Analytics** — reporting volume, resolution rate, average response time, hotspots, a by-ward table, category breakdown and weekly / monthly trends.
+- **Review Queue** — officer-gated, held reports lowest-score-first, approve or uphold with one click.
+- **Ward reporting policy** — e.g. prefer the in-app camera for stronger authenticity.
+
+### Trust and anti-abuse
+- **Civic Trust score** per citizen with trust badges (Trusted Citizen, Verified Contributor, Active Reporter).
+- **KYC identity verification**, false-report tracking, restricted accounts.
+- **Community verification** — neighbours confirm a fix with one tap.
+- **No fabrication rule** — the app never invents a checkable fact about a real upload: no made-up number plates, no guessed violation types, no phantom boxes.
+
+---
+
+## Tech stack
+
+| Layer | Choices |
+|---|---|
+| Client | React 18, TypeScript (strict), Vite 5, React Router 6 |
+| UI & state | Tailwind CSS 3, Framer Motion, React Hook Form, Context + localStorage (versioned, cross-tab sync), bespoke SVG maps & charts |
+| On-device AI | TensorFlow.js + COCO-SSD, perceptual hash / dHash, image forensics (edge, noise, periodicity), saliency region estimator |
+| Cloud services | Firebase Auth, Cloud Firestore, OpenStreetMap locality lookup, jsPDF + QRCode for evidence export |
+| Delivery | PWA (installable, offline shell, service worker), Vercel (static SPA) |
+
+---
+
+## Screenshots
+
+> Add images to `docs/screenshots/` and link them here, or drag them straight into this section using the GitHub web editor.
+
+| Dashboard | Live Civic Map | Nearby feed |
+|---|---|---|
+| _dashboard.png_ | _map.png_ | _nearby.png_ |
+
+| Review Queue | Ward Analytics | Evidence PDF |
+|---|---|---|
+| _review-queue.png_ | _analytics.png_ | _evidence.png_ |
+
+## Demo video
+
+> Upload the walkthrough recording by dragging the `.mp4` into this section in the GitHub web editor (GitHub hosts it for you). Keep the file out of the repo.
+
+---
+
+## Run locally
+
+```bash
+npm install
+cp .env.example .env   # fill in your Firebase project keys
+npm run dev            # http://localhost:5173
+```
+
+```bash
+npm run build          # typecheck + production build to dist/
+npm run preview        # serve the build
+```
+
+## Deploy (Vercel)
+
+1. Import the repo at [vercel.com](https://vercel.com). It auto-detects Vite; `vercel.json` handles SPA routing and caching.
+2. Add the `VITE_FIREBASE_*` variables from your `.env` under **Settings → Environment Variables**, then redeploy.
+3. Add the `*.vercel.app` domain under **Firebase Console → Authentication → Authorized domains**.
+4. On a phone, open the URL and **Add to Home Screen** to install it as an app.
+
+---
+
+## Project layout
+
+```
+src/
+  pages/           route screens (Dashboard, Nearby, ReportIssue, TrafficDetection, ...)
+  components/       ui/ primitives, layout/ shell
+  context/          Theme, Auth, Kyc, Toast, Location, Proximity providers
+  data/             localStorage-backed store
+  lib/              ai.ts (two-stage pipeline), vehicleDetect.ts (COCO-SSD),
+                    imageForensics.ts, imageRegions.ts, catalog, geo, demo data
+  types/            shared TypeScript types
+```
+
+---
+
+## Honest limitations
+
+- **No application server.** Records persist in the browser (versioned localStorage) for the demo. Firebase is wired for auth and is the intended backend.
+- **No trained civic-defect model.** Civic detection is human-tap-confirmed plus lightweight image heuristics, not a CNN.
+- **COCO-SSD sees vehicles and people, not violations.** Helmet, seatbelt, triple riding and signal state are citizen-tagged and officer-confirmed.
+- **Number-plate recognition** appears on the bundled sample scene only. It is never fabricated for a real upload.
+- Some authenticity sub-checks (GPS cross-reference, landmark match) use representative data in this build; the pipeline and thresholds are real.
+
+---
+
+Built for NexHack 2.0 · team CityEyes.

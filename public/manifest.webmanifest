@@ -1,0 +1,27 @@
+{
+  "name": "Third Eye · Civic Intelligence",
+  "short_name": "Third Eye",
+  "description": "Report civic issues and traffic violations, then track them to a fix. Built for the ward, works on the phone.",
+  "id": "/",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0E2C3D",
+  "theme_color": "#153B50",
+  "categories": ["government", "utilities", "productivity"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any",
+      "purpose": "maskable"
+    }
+  ]
+}

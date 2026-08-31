@@ -1,0 +1,290 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  /* ---------------------------------------------------------------- */
+  /*  Theme tokens — space-separated RGB channels.                     */
+  /*  Light = "warm paper" civic drawing. Dark = "night ops" console.  */
+  /*  Consumed via rgb(var(--x) / <alpha-value>) in tailwind.config.   */
+  /* ---------------------------------------------------------------- */
+  :root {
+    color-scheme: light;
+
+    --c-navy: 20 52 70;
+    --c-navy-50: 237 242 244;
+    --c-navy-100: 211 224 229;
+    --c-navy-600: 27 72 96;
+
+    --c-civic: 14 124 134;
+    --c-civic-50: 228 241 242;
+    --c-civic-100: 191 225 227;
+    --c-civic-600: 11 97 106;
+    --c-civic-bright: 24 166 177;
+
+    --c-emerald: 47 134 89;
+    --c-emerald-soft: 228 240 232;
+    --c-emerald-ink: 39 107 72;
+
+    --c-amber: 201 138 43;
+    --c-amber-soft: 246 236 216;
+    --c-amber-ink: 138 100 18;
+
+    --c-danger: 188 61 61;
+    --c-danger-soft: 244 225 224;
+    --c-danger-ink: 156 51 51;
+
+    --c-canvas: 243 242 236;
+    --c-paper: 251 250 246;
+    --c-ink: 26 42 49;
+    --c-ink-soft: 75 90 97;
+    --c-ink-faint: 138 147 154;
+    --c-line: 221 225 218;
+
+    --c-grid: 20 52 70;
+    --c-shadow: 20 42 49;
+
+    /* non-tokenised surface bits that still need to flip */
+    --map-canvas: 233 239 236;
+    --map-line: 20 52 70;
+    --field-grid: 20 52 70;
+    --node-halo: 243 242 236;
+  }
+
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+
+    --c-navy: 207 224 230; /* emphasis / heading ink reads BRIGHT on dark */
+    --c-navy-50: 30 38 45; /* subtle tint surface */
+    --c-navy-100: 39 49 58;
+    --c-navy-600: 183 202 210;
+
+    --c-civic: 15 146 158; /* accent fill — deep enough that white button text stays legible */
+    --c-civic-50: 15 44 46;
+    --c-civic-100: 22 64 66;
+    --c-civic-600: 92 199 207; /* accent TEXT lightens on dark */
+    --c-civic-bright: 47 192 203;
+
+    --c-emerald: 62 169 111;
+    --c-emerald-soft: 20 40 30;
+    --c-emerald-ink: 127 207 159;
+
+    --c-amber: 217 164 65;
+    --c-amber-soft: 44 36 21;
+    --c-amber-ink: 228 184 121;
+
+    --c-danger: 214 86 86;
+    --c-danger-soft: 46 26 26;
+    --c-danger-ink: 232 156 156;
+
+    --c-canvas: 15 19 24;
+    --c-paper: 23 28 34;
+    --c-ink: 227 233 237;
+    --c-ink-soft: 156 168 175;
+    --c-ink-faint: 108 119 126;
+    --c-line: 43 51 59;
+
+    --c-grid: 150 190 210;
+    --c-shadow: 0 0 0;
+
+    --map-canvas: 18 23 28;
+    --map-line: 150 190 210;
+    --field-grid: 150 190 210;
+    --node-halo: 23 28 34;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-canvas text-ink font-sans antialiased;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'ss01', 'tnum';
+    /* faint blueprint field behind the whole app */
+    background-image:
+      radial-gradient(rgb(var(--field-grid) / 0.045) 1px, transparent 1.4px),
+      linear-gradient(rgb(var(--field-grid) / 0.028) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(var(--field-grid) / 0.028) 1px, transparent 1px);
+    background-size:
+      22px 22px,
+      110px 110px,
+      110px 110px;
+    background-position: center;
+    background-attachment: fixed;
+  }
+
+  ::selection {
+    background: rgb(var(--c-civic) / 0.22);
+  }
+
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Focus ring — the accent, square-ish */
+  :focus-visible {
+    outline: 2px solid rgb(var(--c-civic));
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  input,
+  select,
+  textarea,
+  button {
+    font: inherit;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
+}
+
+@layer components {
+  /* ---------------------------------------------------------------- */
+  /*  Signature: the "survey panel"                                    */
+  /*  hairline frame · layered depth · accent node rule · crop marks   */
+  /* ---------------------------------------------------------------- */
+  .card {
+    @apply relative rounded-card border border-line bg-paper shadow-card;
+  }
+
+  /* accent rule + node tick along the top edge — the recurring brand mark */
+  .card::before {
+    content: '';
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    top: 0;
+    height: 2px;
+    background: linear-gradient(
+      90deg,
+      rgb(var(--c-civic)) 0,
+      rgb(var(--c-civic)) 26px,
+      rgb(var(--c-civic) / 0.28) 26px,
+      rgb(var(--c-civic) / 0.14) 60%,
+      transparent 100%
+    );
+  }
+  .card::after {
+    content: '';
+    position: absolute;
+    left: 11px;
+    top: -2px;
+    width: 6px;
+    height: 6px;
+    background: rgb(var(--c-civic));
+    transform: rotate(45deg);
+    box-shadow: 0 0 0 3px rgb(var(--node-halo));
+  }
+
+  /* corner crop-marks — surveyor's frame (rendered as child spans, see CornerTicks) */
+  .tick {
+    position: absolute;
+    width: 9px;
+    height: 9px;
+    border-color: rgb(var(--c-ink) / 0.3);
+    pointer-events: none;
+    transition:
+      width 0.18s ease,
+      height 0.18s ease;
+  }
+  .tick-bl {
+    left: 7px;
+    bottom: 7px;
+    border-left: 1.5px solid;
+    border-bottom: 1.5px solid;
+  }
+  .tick-tr {
+    right: 7px;
+    top: 7px;
+    border-right: 1.5px solid;
+    border-top: 1.5px solid;
+  }
+  .group:hover .tick {
+    width: 13px;
+    height: 13px;
+  }
+
+  /* technical label — engineering-drawing voice */
+  .eyebrow {
+    @apply font-mono text-[10.5px] font-semibold uppercase tracking-eyebrow text-ink-faint;
+  }
+  .tech {
+    @apply font-mono tabular-nums;
+  }
+
+  .field {
+    @apply w-full rounded-lg border border-line bg-paper px-3.5 py-2.5 text-sm text-ink
+      placeholder:text-ink-faint transition
+      focus:border-civic focus:outline-none focus:ring-4 focus:ring-civic/10;
+  }
+
+  .label {
+    @apply mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-eyebrow text-ink-soft;
+  }
+
+  /* Map-inspired street grid backdrop */
+  .map-grid {
+    background-color: rgb(var(--map-canvas));
+    background-image:
+      linear-gradient(rgb(var(--map-line) / 0.08) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(var(--map-line) / 0.08) 1px, transparent 1px),
+      linear-gradient(rgb(var(--map-line) / 0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(var(--map-line) / 0.04) 1px, transparent 1px);
+    background-size:
+      92px 92px,
+      92px 92px,
+      23px 23px,
+      23px 23px;
+    background-position: -1px -1px;
+  }
+
+  /* flowing data line — a thin dashed track that scrolls */
+  .flow-line {
+    background-image: linear-gradient(
+      90deg,
+      rgb(var(--c-civic)) 0,
+      rgb(var(--c-civic)) 8px,
+      transparent 8px,
+      transparent 18px
+    );
+    background-size: 18px 100%;
+    @apply animate-flow-x;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background: rgb(var(--c-ink) / 0.16);
+    border-radius: 999px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+  .grain {
+    background-image: radial-gradient(rgb(var(--c-shadow) / 0.05) 1px, transparent 1px);
+    background-size: 4px 4px;
+  }
+  /* opt a card out of the signature rule (rare) */
+  .no-rule::before,
+  .no-rule::after {
+    display: none;
+  }
+}
