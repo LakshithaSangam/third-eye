@@ -117,6 +117,7 @@ src/
 - **No trained civic-defect model.** Civic detection is human-tap-confirmed plus lightweight image heuristics, not a CNN.
 - **COCO-SSD sees vehicles and people, not violations.** Helmet, seatbelt, triple riding and signal state are citizen-tagged and officer-confirmed.
 - **Number-plate recognition** appears on the bundled sample scene only. It is never fabricated for a real upload.
+- **Identity verification (KYC) is simulated.** Any ID number and any document / selfie photo pass, and nothing leaves the browser. In production this step calls DigiLocker, Aadhaar eKYC or a KYC provider.
 - Some authenticity sub-checks (GPS cross-reference, landmark match) use representative data in this build; the pipeline and thresholds are real.
 
 ---

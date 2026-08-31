@@ -299,7 +299,9 @@ function IdStep({ onDone }: { onDone: () => void }) {
   const [formError, setFormError] = useState<string | null>(null)
 
   const meta = ID_META[type]
-  const numberValid = useMemo(() => meta.pattern.test(number.trim()), [meta, number])
+  // Demo build: accept any ID number so anyone can walk the flow end to end.
+  // The format hint still shows, but a mismatch no longer blocks verification.
+  const numberValid = useMemo(() => number.trim().length >= 4, [number])
   const canSubmit = numberValid && !!doc && !!selfie
 
   const run = async () => {
@@ -419,8 +421,12 @@ function IdStep({ onDone }: { onDone: () => void }) {
             value={number}
             onChange={(e) => setNumber(e.target.value)}
           />
-          {number && !numberValid && (
-            <p className="mt-1 text-[11.5px] text-danger">Doesn't match the {meta.label} format.</p>
+          {number && !numberValid ? (
+            <p className="mt-1 text-[11.5px] text-danger">Enter at least 4 characters.</p>
+          ) : (
+            <p className="mt-1 text-[11.5px] text-ink-faint">
+              Demo build. Any number in this format works, nothing is checked against a registry.
+            </p>
           )}
         </div>
 
