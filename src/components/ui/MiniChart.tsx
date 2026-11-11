@@ -22,7 +22,7 @@ export function BarRows({
           <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-civic-50">
             <motion.div
               className="h-full rounded-full"
-              style={{ background: d.tone ?? '#0E7C86' }}
+              style={{ background: d.tone ?? '#1E408C' }}
               initial={{ width: 0 }}
               animate={{ width: `${(d.value / max) * 100}%` }}
               transition={{ duration: 0.6, ease: 'easeOut' }}
@@ -42,7 +42,7 @@ export function BarRows({
 export function ColumnChart({
   data,
   height = 120,
-  tone = '#0E7C86',
+  tone = '#1E408C',
 }: {
   data: { label: string; value: number }[]
   height?: number

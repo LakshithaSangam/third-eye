@@ -41,7 +41,7 @@ const HEX: Record<MapTone, string> = {
   danger: '#D64545',
   amber: '#F4B942',
   emerald: '#3BA55D',
-  civic: '#2E7D9A',
+  civic: '#3B6FE0',
 }
 
 const SIZE = 400
@@ -151,19 +151,19 @@ export function NearbyMap({
       <circle cx={C} cy={C} r={R_PX} fill="url(#nm-fade)" />
 
       {/* you are here */}
-      <circle cx={C} cy={C} r="22" fill="#2E7D9A" opacity="0.12" />
+      <circle cx={C} cy={C} r="22" fill="#3B6FE0" opacity="0.12" />
       <motion.circle
         cx={C}
         cy={C}
         r="9"
         fill="none"
-        stroke="#2E7D9A"
+        stroke="#3B6FE0"
         strokeWidth="2"
         initial={{ r: 9, opacity: 0.7 }}
         animate={{ r: 24, opacity: 0 }}
         transition={{ duration: 2, repeat: Infinity, ease: 'easeOut' }}
       />
-      <circle cx={C} cy={C} r="5.5" fill="#2E7D9A" stroke={t.stroke} strokeWidth="2" />
+      <circle cx={C} cy={C} r="5.5" fill="#3B6FE0" stroke={t.stroke} strokeWidth="2" />
 
       {/* items */}
       {placed.map((p, i) => {

@@ -1,6 +1,6 @@
 # Third Eye
 
-**Civic intelligence for the ward.** Report a road defect or a traffic violation from your phone, and track it all the way to a fix. Built by team **CityEyes** for NexHack 2.0.
+**Civic intelligence for the ward.** Report a road defect or a traffic violation from your phone, and track it all the way to a fix. Built for NexHack 2.0.
 
 Third Eye pairs citizen reporting with a two-stage AI pipeline: **Stage 1** locates and classifies the issue, **Stage 2** scores whether the evidence is genuine. The second stage can hold a report for review, but it never relabels the first. Where a model cannot decide, the app asks a human and says so.
 
@@ -136,4 +136,4 @@ src/
 
 ---
 
-Built for NexHack 2.0 · team CityEyes.
+Built for NexHack 2.0.

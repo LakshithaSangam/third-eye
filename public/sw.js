@@ -1,8 +1,8 @@
 /* Third Eye service worker — makes the app installable and usable offline.
  * Static hashed assets are cached forever, navigations fall back to the shell
  * when the network is gone. Bump CACHE when the caching logic changes. */
-const CACHE = 'third-eye-v1'
-const SHELL = ['/', '/index.html', '/favicon.svg', '/icon.svg', '/manifest.webmanifest']
+const CACHE = 'third-eye-v2'
+const SHELL = ['/', '/index.html', '/favicon.png', '/icon-192.png', '/manifest.webmanifest']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()))

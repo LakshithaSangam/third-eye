@@ -91,7 +91,7 @@ function bbox(points: { lat: number; lng: number }[]) {
   }
 }
 
-const ZONE_COLORS = ['#0E7C86', '#2F8659', '#C9852B', '#3E6EA0', '#8A5AA8', '#4B5A61']
+const ZONE_COLORS = ['#1E408C', '#2F8659', '#C9852B', '#3E6EA0', '#8A5AA8', '#4B5A61']
 
 /** A quiet procedural ward map keyed to the data extent — a street grid, a couple
  *  of arterials, and one labelled ward area per ward. The ward areas are the only

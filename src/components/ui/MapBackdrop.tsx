@@ -36,8 +36,8 @@ const PALETTES: Record<
     parkLine: 'rgba(47,134,89,0.26)',
     routeCasing: 'rgba(20,52,70,0.10)',
     route: 'rgba(14,124,134,0.6)',
-    pinRing: '#143446',
-    pinCore: '#0E7C86',
+    pinRing: '#162A5E',
+    pinCore: '#1E408C',
   },
   navy: {
     block: 'rgba(255,255,255,0.04)',

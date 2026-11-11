@@ -4,7 +4,7 @@ import { motion } from 'framer-motion'
 import { ClipboardCheck, Route, ScanEye, ShieldCheck } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { Button } from '@/components/ui/Button'
-import { Wordmark } from '@/components/ui/Logo'
+import { LogoFull, Wordmark } from '@/components/ui/Logo'
 import { MapBackdrop } from '@/components/ui/MapBackdrop'
 
 type Mode = 'signin' | 'signup'
@@ -71,7 +71,9 @@ export default function Login() {
       <div className="relative hidden overflow-hidden bg-navy-900 px-10 py-12 text-white lg:flex lg:flex-col lg:justify-between xl:px-16">
         <MapBackdrop tone="navy" seed={7} />
         <div className="relative">
-          <Wordmark className="[&_*]:!text-white" />
+          <div className="mb-2 inline-block rounded-2xl bg-[#F2EEEB] p-3 shadow-float">
+            <LogoFull className="w-36" />
+          </div>
         </div>
         <div className="relative max-w-md">
           <p className="text-[13px] font-semibold uppercase tracking-[0.16em] text-civic-50/80">

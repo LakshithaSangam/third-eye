@@ -282,7 +282,7 @@ export default function WardAnalytics() {
             <Card>
               <CardHeader title="Monthly trend" subtitle="reports per week, last 8 weeks" />
               <div className="p-5">
-                <ColumnChart data={a.monthly} tone="#143446" />
+                <ColumnChart data={a.monthly} tone="#162A5E" />
               </div>
             </Card>
           </div>

@@ -36,7 +36,7 @@ export default function VerifyIdentity() {
       <MapBackdrop tone="navy" seed={4} />
       <div className="relative mx-auto flex w-full max-w-lg flex-col">
         <div className="flex items-center justify-between">
-          <Wordmark className="[&_*]:!text-white" />
+          <Wordmark onDark />
           <button
             onClick={() => void signOut()}
             className="flex items-center gap-1.5 text-[12px] font-semibold text-white/60 hover:text-white"
@@ -318,8 +318,8 @@ function IdStep({ onDone }: { onDone: () => void }) {
   const fillDemo = () => {
     setType('aadhaar')
     setNumber('1234 5678 9012')
-    setDoc(demoImage('SAMPLE ID DOCUMENT', '#153B50'))
-    setSelfie(demoImage('SAMPLE SELFIE', '#2E7D9A'))
+    setDoc(demoImage('SAMPLE ID DOCUMENT', '#162A5E'))
+    setSelfie(demoImage('SAMPLE SELFIE', '#3B6FE0'))
     setFormError(null)
   }
 

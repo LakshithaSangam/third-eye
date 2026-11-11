@@ -19,8 +19,8 @@ export default {
           600: withVar('--c-navy-600'),
           700: withVar('--c-navy'),
           // media bezels / overlays — kept dark in BOTH themes on purpose
-          800: '#0F2836',
-          900: '#0A1C27',
+          800: '#14295A',
+          900: '#0C1B3F',
         },
         // Single accent — deep "signal" petrol teal (wayfinding / utilities, not SaaS blue)
         civic: {

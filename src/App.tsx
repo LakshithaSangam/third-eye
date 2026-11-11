@@ -28,7 +28,7 @@ import NotFound from '@/pages/NotFound'
 function FullScreenLoader() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-canvas">
-      <LogoMark className="h-11 w-11 animate-pulse text-navy" />
+      <LogoMark className="h-14 animate-pulse" />
       <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-ink-faint">
         Third Eye
       </p>

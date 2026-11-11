@@ -1,24 +1,17 @@
 import { cn } from '@/lib/utils'
 
 /**
- * Third Eye's signature mark — an aperture / radar iris inside a civic shield.
- * Concentric rings + a scanning tick echo through the app (loaders, markers).
+ * Third Eye's logo: an eye holding a city street at sunrise. The artwork has a dark
+ * ink, so on the dark theme it sits on a paper-coloured tile.
  */
 export function LogoMark({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 64 64" className={cn('h-8 w-8', className)} aria-hidden>
-      <path
-        d="M32 4 10 13v17c0 14.5 9 23.5 22 29 13-5.5 22-14.5 22-29V13L32 4Z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="3"
-      />
-      <circle cx="32" cy="31" r="12.5" fill="none" stroke="currentColor" strokeWidth="2" opacity="0.5" />
-      <circle cx="32" cy="31" r="7.5" fill="none" stroke="#0E7C86" strokeWidth="2.5" />
-      <circle cx="32" cy="31" r="2.6" fill="#0E7C86" />
-      {/* scanning tick */}
-      <path d="M32 31 L32 16" stroke="#0E7C86" strokeWidth="2.5" strokeLinecap="round" opacity="0.9" />
-    </svg>
+    <img
+      src="/logo-eye.png"
+      alt="Third Eye"
+      draggable={false}
+      className={cn('h-8 w-auto select-none', className)}
+    />
   )
 }
 
@@ -41,21 +34,53 @@ export function Aperture({ className }: { className?: string }) {
   )
 }
 
-export function Wordmark({ className, subtitle = true }: { className?: string; subtitle?: boolean }) {
+export function Wordmark({
+  className,
+  subtitle = true,
+  onDark = false,
+}: {
+  className?: string
+  subtitle?: boolean
+  /** sitting on a dark panel: paper tile behind the logo, light text */
+  onDark?: boolean
+}) {
   return (
     <div className={cn('flex items-center gap-2.5', className)}>
-      <LogoMark className="h-8 w-8 text-navy" />
+      <span
+        className={cn(
+          'grid shrink-0 place-items-center rounded-lg px-1.5 py-1 dark:bg-[#F2EEEB]',
+          onDark && 'bg-[#F2EEEB]',
+        )}
+      >
+        <LogoMark className="h-7" />
+      </span>
       <div className="leading-none">
-        <div className="text-[15px] font-extrabold tracking-tight text-navy">Third Eye</div>
+        <div className={cn('text-[15px] font-extrabold tracking-tight', onDark ? 'text-white' : 'text-navy')}>
+          Third Eye
+        </div>
         {subtitle && (
-          <div className="mt-1 font-mono text-[9.5px] font-semibold uppercase tracking-eyebrow text-ink-faint">
-            Civic Intelligence
+          <div
+            className={cn(
+              'mt-1 whitespace-nowrap font-mono text-[8.5px] font-semibold uppercase tracking-[0.12em]',
+              onDark ? 'text-white/60' : 'text-ink-faint',
+            )}
+          >
+            See · Verify · Improve
           </div>
         )}
-        <div className="mt-0.5 font-mono text-[8.5px] font-medium uppercase tracking-eyebrow text-ink-faint/70">
-          by CityEyes
-        </div>
       </div>
     </div>
+  )
+}
+
+/** The full logo (eye plus the THIRD EYE wordmark), for large brand spots. */
+export function LogoFull({ className }: { className?: string }) {
+  return (
+    <img
+      src="/logo-full.png"
+      alt="Third Eye"
+      draggable={false}
+      className={cn('h-auto w-56 select-none', className)}
+    />
   )
 }
