@@ -78,9 +78,95 @@ function AiProbabilityBar({ p }: { p: number }) {
         )}
       >
         {likelyAi
-          ? 'Looks AI generated or taken from the web'
-          : 'Not AI generated. This is one check only. The score above is the overall result.'}
+          ? 'Looks AI-generated or taken from the web'
+          : 'Not AI-generated. This is one check only. The score above is the overall result.'}
       </p>
+    </div>
+  )
+}
+
+function PercentBar({
+  title,
+  p,
+  words,
+  notAssessed,
+}: {
+  title: string
+  p: number
+  words: [string, string, string]
+  /** when the check had nothing to go on, say so instead of showing a reassuring 0% */
+  notAssessed?: string
+}) {
+  if (notAssessed)
+    return (
+      <div className="rounded-lg border border-line bg-paper p-3">
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="eyebrow">{title}</p>
+          <p className="font-mono text-[14px] font-extrabold text-ink-faint">Not assessed</p>
+        </div>
+        <div className="mt-1.5 h-1.5 w-full rounded-full bg-canvas" />
+        <p className="mt-1.5 text-[11.5px] font-semibold text-ink-soft">{notAssessed}</p>
+      </div>
+    )
+  const tone = p >= 60 ? 'danger' : p >= 35 ? 'amber' : 'emerald'
+  const bar = { danger: 'bg-danger', amber: 'bg-amber', emerald: 'bg-emerald' }[tone]
+  const text = { danger: 'text-danger', amber: 'text-amber-ink', emerald: 'text-emerald' }[tone]
+  const label = p >= 60 ? words[0] : p >= 35 ? words[1] : words[2]
+  return (
+    <div className="rounded-lg border border-line bg-paper p-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="eyebrow">{title}</p>
+        <p className={cn('font-mono text-[18px] font-extrabold tabular-nums', text)}>{p}%</p>
+      </div>
+      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-canvas">
+        <div className={cn('h-full rounded-full', bar)} style={{ width: `${Math.max(3, Math.min(100, p))}%` }} />
+      </div>
+      <p className={cn('mt-1.5 text-[11.5px] font-semibold', text)}>{label}</p>
+    </div>
+  )
+}
+
+/** The two separate estimates: AI generated, and taken from the web or another source. */
+function ProvenanceBars({ check }: { check: AuthenticityCheck }) {
+  const b = check.basis
+  return (
+    <div className="space-y-2">
+      <div className="grid gap-2 sm:grid-cols-2">
+        <PercentBar
+          title="Likely AI-generated"
+          p={check.aiGeneratedPct as number}
+          words={['Looks AI-generated', 'Possibly AI-generated', 'No strong sign of AI generation']}
+        />
+        <PercentBar
+          title="Likely taken from the web"
+          p={check.webReusePct as number}
+          words={['Looks copied from elsewhere', 'Possibly from the web or a screenshot', 'No strong sign of reuse']}
+          notAssessed={
+            check.basis && !check.basis.cuesRead && check.basis.webIndexMatch === 0 && check.source === 'upload'
+              ? 'The AI read of visual cues was not available, and the built-in image list found no match.'
+              : undefined
+          }
+        />
+      </div>
+      <div className="space-y-1 text-[11.5px] leading-relaxed text-ink-soft">
+        {b?.cuesRead ? (
+          <>
+            {b.photoKind && <p className="font-semibold text-ink">{b.photoKind}.</p>}
+            <p>
+              Based on an AI read of what is visible ({b.aiFromCues}% AI-generated, {b.webFromCues}% from elsewhere)
+              together with on-device checks.
+            </p>
+            {b.aiCues.length > 0 && <p>AI cues: {b.aiCues.join('. ')}.</p>}
+            {b.webCues.length > 0 && <p>Source cues: {b.webCues.join('. ')}.</p>}
+          </>
+        ) : (
+          <p>The AI read of visual cues was not available, so these come from on-device checks only.</p>
+        )}
+        <p className="text-ink-faint">
+          These are estimates, not proof. The web figure compares against a small built-in image list and reads
+          visual cues such as watermarks and screenshot interfaces. It does not search the internet.
+        </p>
+      </div>
     </div>
   )
 }
@@ -185,10 +271,16 @@ export function AuthenticityPanel({ check }: { check: AuthenticityCheck }) {
 
       <p className="mt-2 text-[12.5px] leading-relaxed text-ink-soft">{check.summary}</p>
 
-      {check.aiProbability != null && (
+      {check.aiGeneratedPct != null && check.webReusePct != null ? (
         <div className="mt-3">
-          <AiProbabilityBar p={check.aiProbability} />
+          <ProvenanceBars check={check} />
         </div>
+      ) : (
+        check.aiProbability != null && (
+          <div className="mt-3">
+            <AiProbabilityBar p={check.aiProbability} />
+          </div>
+        )
       )}
 
       <ul className="mt-3 space-y-2">
@@ -231,9 +323,9 @@ export function AuthenticityPanel({ check }: { check: AuthenticityCheck }) {
         })}
       </ul>
 
-      <p className="mt-3 border-t border-line/70 pt-2 font-mono text-[10px] uppercase tracking-eyebrow text-ink-faint">
+      <p className="mt-3 border-t border-line/70 pt-2 text-[11.5px] text-ink-faint font-medium">
         ThirdEye Authenticity Engine · below {check.threshold ?? 70}/100 is held for manual review, never
-        auto-rejected. Reverse-image and AI-detection stages run on representative demo data.
+        auto-rejected. The AI and web figures are estimates, and some sample records use representative demo data.
       </p>
     </div>
   )

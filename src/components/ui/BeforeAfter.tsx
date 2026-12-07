@@ -100,7 +100,7 @@ export function BeforeAfter({ before, after, changedRegions = [] }: Props) {
             onClick={() => setMode('slider')}
             className={cn(
               'flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[12px] font-semibold transition',
-              mode === 'slider' ? 'bg-civic text-white' : 'text-ink-soft hover:text-navy',
+              mode === 'slider' ? 'bg-civic text-civic-on' : 'text-ink-soft hover:text-navy',
             )}
           >
             <RectangleHorizontal className="h-3.5 w-3.5" /> Wipe
@@ -109,7 +109,7 @@ export function BeforeAfter({ before, after, changedRegions = [] }: Props) {
             onClick={() => setMode('split')}
             className={cn(
               'flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[12px] font-semibold transition',
-              mode === 'split' ? 'bg-civic text-white' : 'text-ink-soft hover:text-navy',
+              mode === 'split' ? 'bg-civic text-civic-on' : 'text-ink-soft hover:text-navy',
             )}
           >
             <Columns2 className="h-3.5 w-3.5" /> Side by side

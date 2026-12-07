@@ -3,13 +3,18 @@ import { Sparkles, Trash2 } from 'lucide-react'
 import { useToast } from '@/context/ToastContext'
 import { useDemoData } from '@/lib/useDemoData'
 import { cn } from '@/lib/utils'
+import { useDemoTools } from '@/lib/useDemoTools'
 
 /**
  * One-tap loader for the bundled "sample city": realistic reports, traffic
  * analyses, evidence packs and verifications so every page has something to
  * show. Flips to a remove action once demo data is present.
  */
-export function DemoDataButton({
+export function DemoDataButton(props: { size?: 'sm' | 'md'; className?: string; onLoaded?: () => void }) {
+  return useDemoTools() ? <DemoDataButtonInner {...props} /> : null
+}
+
+function DemoDataButtonInner({
   size = 'md',
   className,
   onLoaded,
@@ -51,7 +56,7 @@ export function DemoDataButton({
         navigate('/')
       }}
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-lg bg-civic font-semibold text-white shadow-sm ring-1 ring-inset ring-white/10 transition hover:bg-civic-600',
+        'inline-flex items-center gap-1.5 rounded-lg bg-civic font-semibold text-civic-on shadow-sm ring-1 ring-inset ring-white/10 transition hover:bg-civic-bright',
         pad,
         className,
       )}

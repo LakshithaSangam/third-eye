@@ -4,15 +4,18 @@ import type { Report } from '@/types'
 import { CATEGORY_META, STATUS_META, SEVERITY_META, VERDICT_META } from './catalog'
 import { fmtCoords, fmtDateTime, sleep } from './utils'
 
-const NAVY: [number, number, number] = [21, 59, 80]
-const CIVIC: [number, number, number] = [46, 125, 154]
-const INK: [number, number, number] = [43, 43, 43]
-const SOFT: [number, number, number] = [91, 97, 103]
-const LINE: [number, number, number] = [212, 216, 214]
+// Palette follows the app (src/index.css): deep forest ink, emerald accent, mint highlight. Light values suit white paper.
+const NAVY: [number, number, number] = [11, 36, 28] // header band, the app's dark-theme canvas green
+const CIVIC: [number, number, number] = [14, 134, 112] // --c-civic
+const MINT: [number, number, number] = [134, 240, 192] // --c-civic-bright (dark theme), used on the dark band
+const INK: [number, number, number] = [15, 42, 31] // --c-ink
+const SOFT: [number, number, number] = [84, 104, 94] // muted green-grey text
+const LINE: [number, number, number] = [200, 220, 208] // hairlines
+const PANEL: [number, number, number] = [240, 247, 242] // alternating rows and cards
 const TONE: Record<string, [number, number, number]> = {
-  emerald: [59, 165, 93],
-  amber: [214, 150, 40],
-  danger: [214, 69, 69],
+  emerald: [14, 130, 96], // --c-emerald
+  amber: [201, 112, 24], // --c-amber
+  danger: [196, 58, 50], // --c-danger
   civic: CIVIC,
 }
 
@@ -65,7 +68,7 @@ export async function generateEvidencePdf(
   doc.text('THIRD EYE', margin, 13)
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(8)
-  doc.setTextColor(200, 220, 228)
+  doc.setTextColor(...MINT)
   doc.text('CIVIC INTELLIGENCE PLATFORM', margin, 19)
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(10)
@@ -73,7 +76,7 @@ export async function generateEvidencePdf(
   doc.text('MUNICIPAL INSPECTION AND VERIFICATION REPORT', pageW - margin, 13, { align: 'right' })
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(8)
-  doc.setTextColor(200, 220, 228)
+  doc.setTextColor(...MINT)
   doc.text(`Reference ${report.id}`, pageW - margin, 19, { align: 'right' })
 
   const statusTone = TONE[STATUS_META[report.status].tone] ?? CIVIC
@@ -103,7 +106,7 @@ export async function generateEvidencePdf(
     ['Category', CATEGORY_META[report.category].label],
     ['Filed', fmtDateTime(report.createdAt)],
     ['Last updated', fmtDateTime(report.updatedAt)],
-    ['Reporter', `${report.reporter.name} (${report.reporter.email})`],
+    ['Reporter', report.reporter.email ? `${report.reporter.name} (${report.reporter.email})` : report.reporter.name],
     ['GPS coordinates', fmtCoords(report.location.lat, report.location.lng)],
     ['Locality', report.location.label ?? 'Not recorded'],
     [
@@ -117,7 +120,7 @@ export async function generateEvidencePdf(
   rows.forEach((r, i) => {
     const ry = y + i * rowH
     if (i % 2 === 0) {
-      doc.setFillColor(247, 248, 245)
+      doc.setFillColor(...PANEL)
       doc.rect(margin, ry - 4.6, contentW, rowH, 'F')
     }
     doc.setTextColor(...SOFT)
@@ -159,7 +162,7 @@ export async function generateEvidencePdf(
     doc.rect(margin + imgW + 6, y, imgW, imgH)
     doc.text('AFTER, following remediation', margin + imgW + 7, y + imgH + 4)
   } else {
-    doc.setFillColor(247, 248, 245)
+    doc.setFillColor(...PANEL)
     doc.rect(margin + imgW + 6, y, imgW, imgH, 'F')
     doc.rect(margin + imgW + 6, y, imgW, imgH)
     doc.text('AFTER, not yet submitted', margin + imgW + 7, y + imgH + 4)
@@ -204,7 +207,7 @@ export async function generateEvidencePdf(
     const v = report.comparison
     const vt = TONE[VERDICT_META[v.verdict].tone]
     const boxH = 40
-    doc.setFillColor(247, 248, 245)
+    doc.setFillColor(...PANEL)
     doc.setDrawColor(...vt)
     doc.setLineWidth(0.5)
     doc.roundedRect(margin, y, contentW, boxH, 2, 2, 'FD')
@@ -231,7 +234,7 @@ export async function generateEvidencePdf(
     const fixed = report.confirmations.filter((c) => c.verdict === 'fixed')
     const people = new Set(fixed.map((c) => c.by))
     const boxH = 34
-    doc.setFillColor(247, 248, 245)
+    doc.setFillColor(...PANEL)
     doc.setDrawColor(...TONE.emerald)
     doc.setLineWidth(0.5)
     doc.roundedRect(margin, y, contentW, boxH, 2, 2, 'FD')
@@ -259,7 +262,7 @@ export async function generateEvidencePdf(
   // ---- QR + footer ------------------------------------------
   await step(78, 'Generating verification QR code', 340)
   const reportUrl = `${typeof window !== 'undefined' ? window.location.origin : 'https://thirdeye.city'}/reports/${report.id}`
-  const qr = await QRCode.toDataURL(reportUrl, { margin: 0, width: 256, color: { dark: '#153B50', light: '#ffffff' } })
+  const qr = await QRCode.toDataURL(reportUrl, { margin: 0, width: 256, color: { dark: '#0F2A1F', light: '#ffffff' } })
 
   const footerY = 268
   doc.setDrawColor(...LINE)
@@ -274,7 +277,7 @@ export async function generateEvidencePdf(
   doc.setTextColor(...SOFT)
   doc.text(reportUrl, margin + 26, footerY + 6)
   const disclaimer =
-    'This document is a machine assisted inspection summary generated by Third Eye. Detection and verification ' +
+    'This document is a machine-assisted inspection summary generated by Third Eye. Detection and verification ' +
     'figures are model estimates intended to support, not replace, review by an authorised municipal officer.'
   doc.text(doc.splitTextToSize(disclaimer, contentW - 26), margin + 26, footerY + 11)
   doc.setFontSize(7)

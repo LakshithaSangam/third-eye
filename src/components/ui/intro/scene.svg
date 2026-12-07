@@ -1,0 +1,104 @@
+<defs>
+  <linearGradient id="te-sky" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#F8E9DA"/>
+    <stop offset="0.55" stop-color="#F5E3D0"/>
+    <stop offset="1" stop-color="#EBD4BC"/>
+  </linearGradient>
+  <linearGradient id="te-haze" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#8C8F91"/>
+    <stop offset="0.6" stop-color="#A9A4A0"/>
+    <stop offset="1" stop-color="#CBBFB3"/>
+  </linearGradient>
+  <linearGradient id="te-face" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#3F474E"/>
+    <stop offset="0.55" stop-color="#6B6D6F"/>
+    <stop offset="1" stop-color="#A39B93"/>
+  </linearGradient>
+  <linearGradient id="te-base" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#1B242C" stop-opacity="0"/>
+    <stop offset="1" stop-color="#1B242C"/>
+  </linearGradient>
+</defs>
+<rect x="160" y="30" width="290" height="280" fill="url(#te-sky)"/>
+<circle cx="340" cy="122" r="40" fill="#F7D1A6"/>
+<!-- far haze -->
+<g fill="#C9BEB3">
+  <polygon points="178,228 180,172 190,167 197,172 197,228"/>
+  <polygon points="197,228 197,156 205.5,147.5 214,156 214,228" fill="#C4B9AE"/>
+  <polygon points="346,228 346,177 352,171.5 358,177 358,228" fill="#D2C7BA"/>
+  <polygon points="383,228 384,179 393,168.5 402,179 402,228" fill="#CDC2B5"/>
+  <polygon points="406,228 407,185 414,180.5 423,187 423,228" fill="#D2C7BA"/>
+</g>
+<polygon points="249.5,228 249.5,135.5 259.5,125.5 269.7,136 269.7,228" fill="url(#te-haze)"/>
+<polygon points="259.5,125.5 269.7,136 269.7,228 259.5,228" fill="#FFFFFF" fill-opacity="0.07"/>
+<!-- tower: back building -->
+<polygon points="253,228 253,196 262,191 268,191.5 275,197 275,228" fill="#2B343B"/>
+<polygon points="300,228 300,178 308,173 316.7,176 316.7,228" fill="#2A333A"/>
+<!-- central tower -->
+<polygon points="275.8,228 275.8,112 280.5,101.5 284.4,99.5 286.2,77.5 288,99.5 291.6,101.5 291.6,228" fill="#1B242C"/>
+<polygon points="291.6,101.5 299,112.5 299.6,228 291.6,228" fill="url(#te-face)"/>
+<g stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="0.5"><path d="M294 112V228M296.5 114V228"/></g>
+<!-- mid-left tower -->
+<polygon points="222,228 222,162.5 231,158.8 237,157 245,164 245,228" fill="#222B32"/>
+<polygon points="237.6,228 237.6,159 245,164.5 245,228" fill="#3B434A"/>
+<g fill="#BDB5AB">
+  <rect x="238.3" y="172" width="6" height="1.8"/><rect x="238.3" y="177.5" width="6" height="1.8"/><rect x="238.3" y="183" width="6" height="1.8"/>
+  <rect x="238.3" y="188.5" width="6" height="1.8"/><rect x="238.3" y="194" width="6" height="1.8"/><rect x="238.3" y="199.5" width="6" height="1.8"/>
+</g>
+<g fill="#2F383F"><rect x="223" y="170" width="13" height="1.2"/><rect x="223" y="176" width="13" height="1.2"/><rect x="223" y="182" width="13" height="1.2"/><rect x="223" y="188" width="13" height="1.2"/><rect x="223" y="194" width="13" height="1.2"/><rect x="223" y="200" width="13" height="1.2"/></g>
+<!-- right tower with lit windows -->
+<polygon points="312.6,228 312.6,138.5 325,123.5 326.7,116 327.6,123.3 331.7,128.5 331.7,228" fill="#1B242C"/>
+<rect x="326.6" y="112.5" width="0.9" height="12" fill="#1B242C"/>
+<polygon points="331.7,228 331.7,148 340.8,147.5 340.8,228" fill="#2B343B"/>
+<g fill="#F1E5D3">
+  <rect x="333" y="150.5" width="1.7" height="3"/><rect x="336" y="150.5" width="1.7" height="3"/><rect x="339" y="150.5" width="1.4" height="3"/>
+  <rect x="333" y="156" width="1.7" height="3"/><rect x="336" y="156" width="1.7" height="3"/><rect x="339" y="156" width="1.4" height="3"/>
+  <rect x="333" y="161.5" width="1.7" height="3"/><rect x="336" y="161.5" width="1.7" height="3"/><rect x="339" y="161.5" width="1.4" height="3"/>
+  <rect x="333" y="167" width="1.7" height="3"/><rect x="336" y="167" width="1.7" height="3"/><rect x="339" y="167" width="1.4" height="3"/>
+  <rect x="333" y="172.5" width="1.7" height="3"/><rect x="336" y="172.5" width="1.7" height="3"/><rect x="339" y="172.5" width="1.4" height="3"/>
+  <rect x="333" y="178" width="1.7" height="3"/><rect x="336" y="178" width="1.7" height="3"/><rect x="339" y="178" width="1.4" height="3"/>
+  <rect x="333" y="183.5" width="1.7" height="3"/><rect x="336" y="183.5" width="1.7" height="3"/><rect x="339" y="183.5" width="1.4" height="3"/>
+  <rect x="333" y="189" width="1.7" height="3"/><rect x="336" y="189" width="1.7" height="3"/><rect x="339" y="189" width="1.4" height="3"/>
+  <rect x="333" y="194.5" width="1.7" height="3"/><rect x="336" y="194.5" width="1.7" height="3"/>
+  <rect x="333" y="200" width="1.7" height="3"/><rect x="339" y="200" width="1.4" height="3"/>
+</g>
+<!-- right pointed tower -->
+<polygon points="353,228 353,166 364,155.5 366.7,157.5 366.7,228" fill="#1B242C"/>
+<rect x="363.6" y="138" width="0.9" height="18" fill="#1B242C"/>
+<polygon points="366.7,157.5 378,168 378,211 375.5,228 366.7,228" fill="#27313A"/>
+<polygon points="366.7,157.5 372,152 378,159 378,168" fill="#C9BFB4" fill-opacity="0.7"/>
+<g fill="#C8BFB4"><rect x="369" y="171" width="7" height="2"/><rect x="369" y="177" width="7" height="2"/><rect x="369" y="183" width="7" height="2"/><rect x="369" y="189" width="7" height="2"/><rect x="369" y="195" width="7" height="2"/><rect x="369" y="201" width="6.5" height="2"/></g>
+<!-- low buildings -->
+<polygon points="186,228 186,196 192,191.5 200,196.5 200,228" fill="#39414A"/>
+<polygon points="211,228 211,212 222,210 222,228" fill="#2B343B"/>
+<polygon points="340.8,228 340.8,193 345,191.7 348,193.5 348,228" fill="#2B343B"/>
+<polygon points="348,228 348,213 360,212 360,228" fill="#5A5E62" fill-opacity="0.65"/>
+<polygon points="378,228 378,210 388,208 388,228" fill="#232C33"/>
+<polygon points="391,228 391,197 397,190.5 403,190.5 406.7,197 406.7,228" fill="#2F383F"/>
+<!-- street lamps -->
+<g fill="none" stroke="#1B242C" stroke-linecap="round">
+  <path d="M197.5 218V178.5Q197.8 176.5 205.5 176.2" stroke-width="1.4"/>
+  <path d="M207.5 218V184.5Q208 182.5 214.5 182.2" stroke-width="1.2"/>
+  <path d="M412.5 226V168.5Q412 164 405 163.6L398.5 163.3" stroke-width="1.7"/>
+</g>
+<!-- haze that lifts off the foreground -->
+<rect x="170" y="200" width="270" height="30" fill="url(#te-base)"/>
+<!-- foreground: trees and ground -->
+<path d="M160 190L176 200 184 207 190 205 198 213 206 212 216 221 226 226 238 222 250 227 264 224 280 228 300 223 330 222 362 226 382 224 402 227 436 224V310H160Z" fill="#1B242C"/>
+<!-- road -->
+<path d="M213 252L250 240 275 235 300 229.5 336 228.5 336 232 322 238 309 245 311 253 332 262 362 267 392 266 396 272 380 300H250L228 270Z" fill="#2A333A"/>
+<path d="M230 271L257 246 278 238 292 238 301 262 301 300 250 297Z" fill="#323B43" fill-opacity="0.85"/>
+<ellipse cx="362" cy="246" rx="46" ry="14" fill="#1F282F" fill-opacity="0.65"/>
+<!-- road edges -->
+<polygon points="214,251.5 232,244.5 255,238.4 280,233.8 300,230 323,227.7 323,230.9 300,233.6 280,238.4 256,244.6 238,252 226,262.5" fill="#EADBC6"/>
+<g fill="none" stroke="#EADBC6">
+  <path d="M408 229.6L340 228.7C318 229.7 306 237 307.6 245" stroke-width="3"/>
+  <path d="M307.6 245C310 253 330 258 356 260.2L383 263.4" stroke-width="5.6"/>
+</g>
+<!-- lane dashes -->
+<g fill="#E8DAC6">
+  <polygon points="289.2,242 287.2,241.6 284,248.2 285.8,248.6"/>
+  <polygon points="284,255.5 287.4,254.8 294,266 290.4,267"/>
+  <polygon points="299,276.8 303,276 318.8,288.6 314.4,290.4"/>
+  <polygon points="293,236.4 303,234.8 304.6,236.6 294,238.4" fill-opacity="0.55"/>
+</g>

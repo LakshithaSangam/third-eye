@@ -144,7 +144,7 @@ export function computeTrustProfile(
   if (resolved.length < own.length)
     suggestions.push('Follow up on your open reports and confirm once they are fixed.')
   if (suggestions.length === 0)
-    suggestions.push('Your record is clean. Keep submitting genuine, well located reports.')
+    suggestions.push('Your record is clean. Keep submitting genuine, well-located reports.')
 
   const rng = seededRandom(`rank:${me}:${own.length}:${score}`)
   const ward = own[0]?.location.label?.split(' · ')[0] ?? 'your ward'

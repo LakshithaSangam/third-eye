@@ -36,6 +36,7 @@ import { Button } from '@/components/ui/Button'
 import { Badge, StatusBadge, SeverityBadge, VerdictBadge } from '@/components/ui/Badge'
 import { EvidenceTimeline } from '@/components/ui/EvidenceTimeline'
 import { BoundingBoxes } from '@/components/ui/BoundingBoxes'
+import { FittedImage } from '@/components/ui/FittedImage'
 import { AnalyzingOverlay } from '@/components/ui/AnalyzingOverlay'
 import { BeforeAfter } from '@/components/ui/BeforeAfter'
 import { ConfidenceMeter } from '@/components/ui/ConfidenceMeter'
@@ -58,7 +59,7 @@ const TOUR_STEPS: WalkStep[] = [
   {
     icon: <ShieldQuestion className="h-5 w-5" />,
     title: 'Evidence authenticity',
-    body: 'The authenticity engine runs nine checks, covering AI generation, metadata, duplicates, reverse image search and tampering. A clean report is “Verified evidence”. A suspect one is held for “Manual review” with the reasons listed, and is never auto-rejected.',
+    body: 'The authenticity engine runs seven checks, covering AI generation, metadata, duplicates, reverse image search and tampering. A clean report is “Verified evidence”. A suspect one is held for “Manual review” with the reasons listed, and is never auto-rejected.',
   },
   {
     icon: <MapPin className="h-5 w-5" />,
@@ -211,6 +212,7 @@ export default function ReportDetail() {
       </Link>
 
       <PageHeader
+        kicker={cat.label}
         title={report.title}
         description={`${report.id} · reported ${fmtDateTime(report.createdAt)}`}
         actions={
@@ -373,8 +375,7 @@ export default function ReportDetail() {
             />
             <div className="p-5">
               <div className="relative overflow-hidden rounded-xl border border-line bg-navy-900">
-                <div className="relative aspect-[3/2] w-full">
-                  <img src={report.beforeImage} alt="Before" className="absolute inset-0 h-full w-full object-cover" />
+                <FittedImage src={report.beforeImage} alt="Before">
                   {report.detection && <BoundingBoxes boxes={report.detection.boxes} reveal={false} />}
                   <span className="absolute left-3 top-3 rounded-md bg-navy-900/70 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-white">
                     Before
@@ -388,7 +389,7 @@ export default function ReportDetail() {
                           : 'Uploaded file'}
                     </span>
                   )}
-                </div>
+                </FittedImage>
               </div>
               {report.detection && report.detection.boxes.length > 0 && (
                 <p className="mt-2 text-[11px] text-ink-faint">
@@ -451,7 +452,7 @@ export default function ReportDetail() {
                     <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-3">
                       {report.detection.facts.map((f) => (
                         <div key={f.label} className="bg-paper px-3 py-2.5">
-                          <p className="text-[10px] font-semibold uppercase tracking-wide text-ink-faint">
+                          <p className="text-[12px] font-semibold text-ink-faint">
                             {f.label}
                           </p>
                           <p className="mt-0.5 text-[12.5px] font-bold text-ink">{f.value}</p>
@@ -499,7 +500,7 @@ export default function ReportDetail() {
               <CardHeader
                 title="Photo comparison"
                 icon={<Sparkles className="h-[18px] w-[18px]" />}
-                subtitle="Optional: upload a matched after photo for a side by side AI visual diff"
+                subtitle="Optional: upload a matched after photo for a side-by-side AI visual diff"
               />
               <div className="p-5">
                 {!report.afterImage ? (
@@ -654,7 +655,7 @@ function VerificationResult({
           <ConfidenceMeter value={comparison.similarity} label="Scene match" tone="civic" size={84} />
         </div>
         <div className="min-w-[180px] flex-1">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-ink-faint">Final verdict</p>
+          <p className="text-[12px] font-medium text-ink-faint">Final verdict</p>
           <p
             className={
               'text-[20px] font-extrabold ' +
@@ -670,7 +671,7 @@ function VerificationResult({
       </div>
 
       <div className="rounded-xl border-l-4 border-navy bg-canvas p-4">
-        <p className="text-[11px] font-bold uppercase tracking-wide text-ink-faint">AI explanation</p>
+        <p className="text-[12px] font-medium text-ink-faint">AI explanation</p>
         <p className="mt-1.5 text-[13px] leading-relaxed text-ink">{comparison.explanation}</p>
         <p className="mt-2 text-[11px] text-ink-faint">
           {comparison.model} · {fmtDateTime(comparison.analyzedAt)}

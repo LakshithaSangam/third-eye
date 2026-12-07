@@ -65,7 +65,7 @@ export function Walkthrough({
         animate={{ y: 0, scale: 1 }}
       >
             <div className="flex items-center justify-between border-b border-line px-5 py-3">
-              <p className="text-[11px] font-bold uppercase tracking-wide text-ink-faint">{title}</p>
+              <p className="text-[12px] font-medium text-ink-faint">{title}</p>
               <button
                 onClick={onClose}
                 className="rounded-lg p-1 text-ink-faint hover:bg-canvas hover:text-ink"
@@ -79,7 +79,7 @@ export function Walkthrough({
               <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-civic-50 text-civic">
                 {step.icon}
               </div>
-              <p className="mt-3 text-[10.5px] font-bold uppercase tracking-wide text-ink-faint">
+              <p className="mt-3 text-[12px] font-medium text-ink-faint">
                 Step {i + 1} of {steps.length}
               </p>
               <motion.div key={i} initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.16 }}>

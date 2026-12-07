@@ -1,4 +1,5 @@
-import { motion } from 'framer-motion'
+import { useRef, useState } from 'react'
+import { motion, useInView } from 'framer-motion'
 import { cn } from '@/lib/utils'
 
 /** Horizontal labelled bars — for category / ward breakdowns. */
@@ -12,20 +13,27 @@ export function BarRows({
   unit?: string
 }) {
   const max = Math.max(1, ...data.map((d) => d.value))
+  const ref = useRef<HTMLDivElement>(null)
+  const seen = useInView(ref, { once: true, margin: '0px 0px -8% 0px' })
+  const [hot, setHot] = useState<string | null>(null)
   return (
-    <div className={cn('space-y-2', className)}>
-      {data.map((d) => (
-        <div key={d.label} className="flex items-center gap-3">
+    <div ref={ref} className={cn('space-y-2', className)} onPointerLeave={() => setHot(null)}>
+      {data.map((d, i) => (
+        <div
+          key={d.label}
+          onPointerEnter={() => setHot(d.label)}
+          className={cn('flex items-center gap-3 rounded-lg px-1 py-0.5 transition duration-200', hot && hot !== d.label && 'opacity-45', hot === d.label && 'bg-ink/[0.04]')}
+        >
           <span className="w-28 shrink-0 truncate text-[11.5px] font-medium text-ink-soft">
             {d.label}
           </span>
           <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-civic-50">
             <motion.div
               className="h-full rounded-full"
-              style={{ background: d.tone ?? '#1E408C' }}
+              style={{ background: d.tone ?? '#3DDC97' }}
               initial={{ width: 0 }}
-              animate={{ width: `${(d.value / max) * 100}%` }}
-              transition={{ duration: 0.6, ease: 'easeOut' }}
+              animate={{ width: seen ? `${(d.value / max) * 100}%` : 0 }}
+              transition={{ duration: 0.8, delay: i * 0.06, ease: [0.22, 1, 0.36, 1] }}
             />
           </div>
           <span className="w-10 shrink-0 text-right font-mono text-[11.5px] font-bold tabular-nums text-ink">
@@ -42,26 +50,29 @@ export function BarRows({
 export function ColumnChart({
   data,
   height = 120,
-  tone = '#1E408C',
+  tone = '#3DDC97',
 }: {
   data: { label: string; value: number }[]
   height?: number
   tone?: string
 }) {
   const max = Math.max(1, ...data.map((d) => d.value))
+  const ref = useRef<HTMLDivElement>(null)
+  const seen = useInView(ref, { once: true, margin: '0px 0px -8% 0px' })
+  const [hot, setHot] = useState<number | null>(null)
   return (
-    <div className="flex items-end gap-1.5" style={{ height }}>
+    <div ref={ref} className="flex items-end gap-1.5" style={{ height }} onPointerLeave={() => setHot(null)}>
       {data.map((d, i) => (
-        <div key={i} className="flex flex-1 flex-col items-center gap-1">
-          <span className="font-mono text-[9px] tabular-nums text-ink-faint">{d.value || ''}</span>
+        <div key={i} onPointerEnter={() => setHot(i)} className="flex flex-1 cursor-default flex-col items-center gap-1">
+          <span className={cn('text-[10px] font-semibold tabular-nums transition duration-200', hot === i ? 'scale-125 text-ink' : 'text-ink-faint')}>{d.value || ''}</span>
           <motion.div
-            className="w-full rounded-t-[3px]"
-            style={{ background: tone }}
+            className="w-full origin-bottom rounded-t-[4px] transition-[filter,opacity] duration-200"
+            style={{ background: tone, opacity: hot === null || hot === i ? 1 : 0.4, filter: hot === i ? 'brightness(1.25) drop-shadow(0 0 8px currentColor)' : undefined }}
             initial={{ height: 0 }}
-            animate={{ height: `${Math.max(2, (d.value / max) * (height - 26))}px` }}
-            transition={{ duration: 0.5, delay: i * 0.03, ease: 'easeOut' }}
+            animate={{ height: seen ? `${Math.max(2, (d.value / max) * (height - 26))}px` : 0 }}
+            transition={{ duration: 0.7, delay: i * 0.05, ease: [0.22, 1, 0.36, 1] }}
           />
-          <span className="font-mono text-[9px] uppercase tracking-eyebrow text-ink-faint">
+          <span className="text-[11.5px] text-ink-faint font-medium">
             {d.label}
           </span>
         </div>
@@ -94,7 +105,7 @@ export function VolumeGrid({
             <span className="font-mono text-[13px] font-bold tabular-nums text-civic-600">
               {d.value}
             </span>
-            <span className="line-clamp-1 text-[8.5px] font-semibold uppercase tracking-eyebrow text-ink-faint">
+            <span className="line-clamp-1 text-[11.5px] font-semibold text-ink-faint">
               {d.label.split(',')[0]}
             </span>
           </button>

@@ -38,6 +38,7 @@ export default function ReviewQueue() {
     return (
       <div className="space-y-6">
         <PageHeader
+          kicker="Officer view"
           title="Pending Authenticity Review"
           description="The queue of reports the AI Evidence Authenticity Engine held back for a human check."
         />
@@ -72,6 +73,7 @@ export default function ReviewQueue() {
   return (
     <div className="space-y-6">
       <PageHeader
+        kicker="Officer view"
         title="Pending Authenticity Review"
         description={`Reports scoring below ${authThreshold}/100, or with a hard authenticity flag. They are hidden from the public feed, analytics and alerts, and do not affect anyone's Civic Trust until you clear them here.`}
       />
@@ -113,7 +115,7 @@ export default function ReviewQueue() {
                         {flags.map((f) => (
                           <span
                             key={f}
-                            className="rounded-[3px] bg-danger-soft px-1.5 py-0.5 font-mono text-[9.5px] font-bold uppercase tracking-eyebrow text-danger-ink"
+                            className="rounded-[3px] bg-danger-soft px-1.5 py-0.5 text-[11.5px] font-bold text-danger-ink"
                           >
                             {f}
                           </span>

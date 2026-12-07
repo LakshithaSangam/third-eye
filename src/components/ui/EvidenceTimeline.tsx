@@ -208,7 +208,7 @@ export function EvidenceTimeline({ report }: { report: Report }) {
               </button>
 
               {s.at && state !== 'pending' && (
-                <p className="mt-0.5 font-mono text-[10px] uppercase tracking-eyebrow text-ink-faint">
+                <p className="mt-0.5 text-[11.5px] text-ink-faint font-medium">
                   {fmtDateTime(s.at)}
                   {s.actor ? ` · ${s.actor}` : ''}
                 </p>

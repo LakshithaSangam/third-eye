@@ -18,7 +18,7 @@ export function ConfidenceMeter({
   const c = 2 * Math.PI * r
   const pct = Math.max(0, Math.min(100, value))
   const colors: Record<string, string> = {
-    civic: '#1E408C',
+    civic: '#3DDC97',
     emerald: '#2F8659',
     amber: '#C98A2B',
     danger: '#BC3D3D',

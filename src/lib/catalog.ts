@@ -52,7 +52,7 @@ export const CATEGORY_META: Record<
   },
   broken_streetlight: {
     label: 'Broken Streetlight',
-    detectLabel: 'Non functional streetlight',
+    detectLabel: 'Non-functional streetlight',
     blurb: 'Outage or damaged luminaire',
   },
   public_safety: {
@@ -89,6 +89,7 @@ export const SAFETY_KIND_META: Record<SafetyKind, { label: string; icon: string 
   crowd: { label: 'Crowd congestion', icon: '👥' },
   road_closure: { label: 'Road closure', icon: '⛔' },
   public_disturbance: { label: 'Public disturbance', icon: '🚨' },
+  unsafe_area: { label: 'Area feels unsafe', icon: '🌙' },
 }
 
 export const SAFETY_KIND_ORDER: SafetyKind[] = [
@@ -103,6 +104,7 @@ export const SAFETY_KIND_ORDER: SafetyKind[] = [
   'accident_zone',
   'crowd',
   'public_disturbance',
+  'unsafe_area',
 ]
 
 export const STATUS_META: Record<
@@ -144,13 +146,13 @@ export const ID_META: Record<
 > = {
   aadhaar: {
     label: 'Aadhaar',
-    hint: '12 digit UIDAI number',
+    hint: '12-digit UIDAI number',
     placeholder: '1234 5678 9012',
     pattern: /^\d{4}\s?\d{4}\s?\d{4}$/,
   },
   voter_id: {
     label: 'Voter ID (EPIC)',
-    hint: '10 character EPIC number',
+    hint: '10-character EPIC number',
     placeholder: 'ABC1234567',
     pattern: /^[A-Za-z]{3}\d{7}$/,
   },
@@ -197,19 +199,19 @@ export const VIOLATION_META: Record<
     showcase: true,
   },
   wrong_side: {
-    label: 'Wrong side driving',
+    label: 'Wrong-side driving',
     blurb: 'Travelling against the lawful flow',
     scene: 'lane',
     showcase: true,
   },
   illegal_parking: {
     label: 'Illegal parking',
-    blurb: 'Vehicle stopped in a no parking zone',
+    blurb: 'Vehicle stopped in a no-parking zone',
     scene: 'kerb',
     showcase: true,
   },
   seatbelt: {
-    label: 'Seatbelt violation',
+    label: 'Seat belt violation',
     blurb: 'Driver or front passenger unbelted',
     scene: 'lane',
     showcase: false,
@@ -234,7 +236,7 @@ export const VIOLATION_META: Record<
   },
   triple_riding: {
     label: 'Triple riding',
-    blurb: 'Three or more on a two wheeler',
+    blurb: 'Three or more on a two-wheeler',
     scene: 'lane',
     showcase: false,
   },
@@ -263,14 +265,26 @@ export const VIOLATION_META: Record<
     showcase: false,
   },
   illegal_uturn: {
-    label: 'Illegal U turn',
-    blurb: 'U turn where it is prohibited',
+    label: 'Illegal U-turn',
+    blurb: 'U-turn where it is prohibited',
     scene: 'lane',
     showcase: false,
   },
   bus_lane: {
     label: 'Bus lane violation',
-    blurb: 'Private vehicle in a bus only lane',
+    blurb: 'Private vehicle in a bus-only lane',
+    scene: 'lane',
+    showcase: false,
+  },
+  footpath_driving: {
+    label: 'Driving on a footpath',
+    blurb: 'Motor vehicle on a footpath or cycle track',
+    scene: 'kerb',
+    showcase: false,
+  },
+  plate_issue: {
+    label: 'Number plate missing or covered',
+    blurb: 'Plate absent, hidden, dirty or altered',
     scene: 'lane',
     showcase: false,
   },

@@ -9,14 +9,14 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#1B3A78" />
+    <meta name="theme-color" content="#090F0D" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Third Eye" />
     <meta
       name="description"
-      content="Third Eye is an AI powered civic intelligence platform for transparent issue reporting and traffic violation detection."
+      content="Third Eye is an AI-powered civic intelligence platform for transparent issue reporting and traffic violation detection."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -30,10 +30,10 @@
       (function () {
         try {
           var s = localStorage.getItem('thirdeye:theme')
+          // dark unless the person chose light (or "system" and their device is light)
           var dark =
-            s === 'dark' ||
-            ((s === null || s === 'system') &&
-              window.matchMedia('(prefers-color-scheme: dark)').matches)
+            s === 'dark' || s === null ||
+            (s === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
           var r = document.documentElement
           r.dataset.theme = dark ? 'dark' : 'light'
           r.style.colorScheme = dark ? 'dark' : 'light'

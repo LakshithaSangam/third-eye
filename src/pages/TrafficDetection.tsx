@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Camera, Clapperboard, FileVideo, RotateCcw, Sparkles, Trash2, Upload, X } from 'lucide-react'
+import { Camera, Clapperboard, FileVideo, Loader2, RotateCcw, Sparkles, Trash2, Upload, X } from 'lucide-react'
 import { useStore } from '@/data/store'
 import { useToast } from '@/context/ToastContext'
 import { useAuth } from '@/context/AuthContext'
@@ -14,6 +14,32 @@ import { putSampleAnalysis, putVideo } from '@/lib/mediaCache'
 import { cn, fmtRelative, fmtSeconds, shortId, trafficId } from '@/lib/utils'
 import type { TrafficAnalysis, ViolationType } from '@/types'
 import { VIOLATION_META } from '@/lib/catalog'
+import { AiError, aiAvailable, failureText } from '@/lib/aiDetect'
+import { fittedStyle, useImageRatio } from '@/components/ui/FittedImage'
+import { prefetchForensicCues } from '@/lib/forensicAi'
+import {
+  detectTrafficViolations,
+  TRAFFIC_AI_MIN_CONFIDENCE,
+  type AiTrafficFinding,
+  type AiTrafficScene,
+} from '@/lib/trafficAi'
+import { ruleCitation } from '@/data/trafficRules'
+
+type TrafficAiState =
+  | { status: 'idle' }
+  | { status: 'running' }
+  | { status: 'done'; scene: AiTrafficScene }
+  | { status: 'ignored' }
+  | { status: 'unavailable' | 'error'; message: string }
+
+const TRAFFIC_AI_FAILURE = {
+  unavailable:
+    'AI reading is not switched on for this app yet, so nothing was detected. Pick the violation yourself below, and tap it on the image.',
+  too_large: 'This image is too large for AI reading. Try a smaller one, or pick the violation yourself.',
+  rate_limited: 'AI reading is busy right now. Try again in a minute, or pick the violation yourself.',
+  refused: 'The AI declined to look at this image. Pick the violation yourself below.',
+  failed: 'AI reading could not process this image. Pick the violation yourself below.',
+} as const
 
 /** the violations a citizen can plausibly tag from a single photo or short clip */
 const TAGGABLE: ViolationType[] = [
@@ -27,6 +53,10 @@ const TAGGABLE: ViolationType[] = [
   'illegal_parking',
   'no_entry',
   'overloading',
+  'stop_line',
+  'bus_lane',
+  'footpath_driving',
+  'plate_issue',
 ]
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Card, CardHeader } from '@/components/ui/Card'
@@ -46,6 +76,18 @@ export default function TrafficDetection() {
   const [picked, setPicked] = useState<Set<ViolationType>>(new Set())
   const [note, setNote] = useState('')
   const [marker, setMarker] = useState<{ x: number; y: number } | null>(null)
+  const [ai, setAi] = useState<TrafficAiState>({ status: 'idle' })
+  const aiRun = useRef(0)
+  // findings the AI was unsure about that the reporter chose to add anyway
+  const [accepted, setAccepted] = useState<Set<string>>(new Set())
+  /** shown as part of the report: confident enough, or added by hand */
+  const isShown = (f: AiTrafficFinding) => f.confidence >= TRAFFIC_AI_MIN_CONFIDENCE || accepted.has(f.rule.id)
+  /** also has a violation type the app can file */
+  const isUsed = (f: AiTrafficFinding) => isShown(f) && !!f.appType
+  const [aiAvail, setAiAvail] = useState<boolean | null>(null)
+  useEffect(() => {
+    void aiAvailable().then(setAiAvail)
+  }, [])
 
   const [video, setVideo] = useState<{
     url: string
@@ -53,6 +95,9 @@ export default function TrafficDetection() {
     duration: number
     kind: 'video' | 'image' | 'sample'
   } | null>(null)
+
+  // boxes are fractions of the original still, so the preview must be exactly the still's shape
+  const stillShape = useImageRatio(video?.kind === 'image' ? video.url : null)
 
   // sample analyses live in memory only — never let them into the record
   const clips = traffic.filter((t) => !t.isSample && !/^junction-sample-/i.test(t.fileName))
@@ -147,6 +192,38 @@ export default function TrafficDetection() {
     )
   }
 
+  // Read the photo against the traffic rules list. It only ever adds possible
+  // violations for an officer to confirm, and the reporter can still tag by hand.
+  const runAi = async (dataUrl?: string) => {
+    if (!dataUrl) return
+    const run = ++aiRun.current
+    setAi({ status: 'running' })
+    try {
+      const scene = await detectTrafficViolations(dataUrl)
+      if (run !== aiRun.current) return
+      setAi({ status: 'done', scene })
+      const usable = scene.findings.filter((f) => f.confidence >= TRAFFIC_AI_MIN_CONFIDENCE && f.appType)
+      if (usable.length)
+        setPicked((prev) => {
+          const next = new Set(prev)
+          for (const f of usable) next.add(f.appType as ViolationType)
+          return next
+        })
+    } catch (e) {
+      if (run !== aiRun.current) return
+      const kind = e instanceof AiError ? e.kind : 'failed'
+      setAi({
+        status: kind === 'unavailable' ? 'unavailable' : 'error',
+        message: failureText(TRAFFIC_AI_FAILURE[kind], e),
+      })
+    }
+  }
+  const resetAi = () => {
+    aiRun.current++
+    setAccepted(new Set())
+    setAi({ status: 'idle' })
+  }
+
   const handleFile = (file?: File) => {
     if (!file) return
     const isVideo = file.type.startsWith('video/')
@@ -163,17 +240,36 @@ export default function TrafficDetection() {
     setMarker(null)
     setPicked(new Set())
     setNote('')
+    resetAi()
     setVideo({
       url,
       name: file.name,
       duration: isVideo ? 20 : 8,
       kind: isVideo ? 'video' : 'image',
     })
+    // a still is read right away. A clip is read from the frame the reporter pauses on.
+    if (isImage) {
+      // the authenticity read runs in the background on its own, apart from the violation AI
+      void prefetchForensicCues(url)
+      void runAi(url)
+    }
   }
 
+  // an uploaded clip is read automatically: jump to a frame about a third of the way in and read that one
+  const autoRead = useRef(false)
   const onLoadedMeta = () => {
-    const d = videoRef.current?.duration
-    if (d && isFinite(d)) setVideo((v) => (v ? { ...v, duration: Math.min(45, Math.round(d)) } : v))
+    const v = videoRef.current
+    const d = v?.duration
+    if (d && isFinite(d)) setVideo((cur) => (cur ? { ...cur, duration: Math.min(45, Math.round(d)) } : cur))
+    if (v && d && isFinite(d) && aiAvail) {
+      autoRead.current = true
+      v.currentTime = Math.min(d * 0.35, 12)
+    }
+  }
+  const onSeeked = () => {
+    if (!autoRead.current) return
+    autoRead.current = false
+    void runAi(grabFrame())
   }
 
   const loadSample = () => {
@@ -220,6 +316,11 @@ export default function TrafficDetection() {
       relaxed: hasDemoData,
       reportedViolations: [...picked],
       marker,
+      aiFindings:
+        ai.status === 'done'
+          ? ai.scene.findings.filter(isUsed)
+          : undefined,
+      aiSignal: ai.status === 'done' ? ai.scene.signalState : undefined,
       onStage: (i) => setStageIdx(i),
     })
     setStageIdx(TRAFFIC_STAGES.length)
@@ -268,6 +369,23 @@ export default function TrafficDetection() {
         objectModel: result.objectModel,
         citizenReported: true,
         reportedViolations: [...picked],
+        aiRead:
+          ai.status === 'done' && ai.scene.findings.some(isShown)
+            ? {
+                model: ai.scene.model,
+                sceneSummary: ai.scene.sceneSummary,
+                findings: ai.scene.findings
+                  .filter(isShown)
+                  .map((f) => ({
+                    ruleId: f.rule.id,
+                    name: f.rule.name,
+                    citation: ruleCitation(f.rule),
+                    fine: f.rule.fine.first,
+                    confidence: f.confidence,
+                    evidence: f.evidence,
+                  })),
+              }
+            : undefined,
         note: note.trim() || undefined,
         reporter: user ? { name: user.name, email: user.email } : undefined,
       })
@@ -302,6 +420,7 @@ export default function TrafficDetection() {
   return (
     <div className="space-y-6">
       <PageHeader
+        kicker="Traffic"
         title="Traffic violation detection"
         description="Capture a frame with your camera, or upload a short junction clip or still. Third Eye tracks vehicles and riders, flags violations, and reads number plates for authority review."
       />
@@ -322,7 +441,7 @@ export default function TrafficDetection() {
             action={
               video && !analyzing ? (
                 <button
-                  onClick={() => { setVideo(null); setMarker(null); setPicked(new Set()); setNote("") }}
+                  onClick={() => { setVideo(null); setMarker(null); setPicked(new Set()); setNote(""); resetAi() }}
                   className="flex items-center gap-1.5 text-[12.5px] font-semibold text-ink-soft hover:text-navy"
                 >
                   <RotateCcw className="h-3.5 w-3.5" /> Choose another
@@ -377,12 +496,12 @@ export default function TrafficDetection() {
                     e.preventDefault()
                     handleFile(e.dataTransfer.files?.[0])
                   }}
-                  className="flex flex-col items-center justify-center rounded-card border-2 border-dashed border-line bg-canvas/50 px-6 py-12 text-center"
+                  className="dropzone"
                 >
-                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-paper text-civic shadow-inset">
+                  <div className="dropzone-icon">
                     <FileVideo className="h-6 w-6" />
                   </div>
-                  <p className="mt-3 text-[14px] font-bold text-ink">Capture, upload or drop a junction clip</p>
+                  <p className="mt-3 text-[16px] font-semibold tracking-tight text-ink">Capture, upload or drop a junction clip</p>
                   <p className="mt-1 text-[12.5px] text-ink-soft">
                     Use your camera for a live frame, or an MP4/MOV/WebM clip (~30s) or a PNG/JPG still
                   </p>
@@ -405,9 +524,11 @@ export default function TrafficDetection() {
                 <div className="relative overflow-hidden rounded-xl border border-line bg-navy-900">
                   <div
                     className={cn(
-                      'relative aspect-video w-full',
+                      'relative',
+                      video.kind !== 'image' && 'aspect-video w-full',
                       video.kind === 'image' && !analyzing && 'cursor-crosshair',
                     )}
+                    style={video.kind === 'image' ? fittedStyle(stillShape.ratio, 16 / 9) : undefined}
                     onClick={
                       video.kind === 'image' && !analyzing
                         ? (e) => {
@@ -426,12 +547,14 @@ export default function TrafficDetection() {
                         src={video.url}
                         controls
                         onLoadedMetadata={onLoadedMeta}
+                        onSeeked={onSeeked}
                         className="absolute inset-0 h-full w-full object-contain"
                       />
                     ) : video.kind === 'image' ? (
                       <img
                         src={video.url}
                         alt="Uploaded junction frame"
+                        onLoad={stillShape.onLoad}
                         className="absolute inset-0 h-full w-full object-contain"
                       />
                     ) : (
@@ -442,10 +565,31 @@ export default function TrafficDetection() {
                       />
                     )}
                     {video.kind !== 'video' && (
-                      <span className="absolute left-3 top-3 rounded-md bg-navy-900/70 px-2 py-1 font-mono text-[9.5px] font-bold uppercase tracking-eyebrow text-white">
+                      <span className="absolute left-3 top-3 rounded-md bg-navy-900/70 px-2 py-1 text-[11.5px] font-bold text-white">
                         {video.kind === 'image' ? 'Still frame' : 'Sample footage'}
                       </span>
                     )}
+                    {video.kind === 'image' &&
+                      !analyzing &&
+                      ai.status === 'done' &&
+                      ai.scene.findings
+                        .filter(isShown)
+                        .map((f, i) => (
+                          <span
+                            key={i}
+                            className="pointer-events-none absolute rounded-md border-2 border-dashed border-amber bg-amber/10"
+                            style={{
+                              left: `${f.region.x * 100}%`,
+                              top: `${f.region.y * 100}%`,
+                              width: `${f.region.w * 100}%`,
+                              height: `${f.region.h * 100}%`,
+                            }}
+                          >
+                            <span className="absolute left-0 top-0 max-w-full truncate rounded-br bg-amber-ink px-1.5 py-0.5 text-[11.5px] font-bold text-white">
+                              AI: {f.rule.app ? VIOLATION_META[f.rule.app].label : f.rule.name}
+                            </span>
+                          </span>
+                        ))}
                     {marker && video.kind === 'image' && (
                       <>
                         <span
@@ -453,7 +597,7 @@ export default function TrafficDetection() {
                           style={{ left: `${marker.x * 100}%`, top: `${marker.y * 100}%` }}
                         />
                         <span
-                          className="pointer-events-none absolute -translate-x-1/2 -translate-y-[calc(50%+34px)] whitespace-nowrap rounded bg-danger px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-eyebrow text-white"
+                          className="pointer-events-none absolute -translate-x-1/2 -translate-y-[calc(50%+34px)] whitespace-nowrap rounded bg-danger px-1.5 py-0.5 text-[11.5px] font-bold text-white"
                           style={{ left: `${marker.x * 100}%`, top: `${marker.y * 100}%` }}
                         >
                           Violation here
@@ -461,7 +605,7 @@ export default function TrafficDetection() {
                       </>
                     )}
                     {video.kind === 'image' && !analyzing && !marker && (
-                      <span className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center font-mono text-[10px] font-bold uppercase tracking-eyebrow text-white/70">
+                      <span className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-[11.5px] font-bold text-white/70">
                         Tap the violation on the image
                       </span>
                     )}
@@ -476,7 +620,7 @@ export default function TrafficDetection() {
                 </div>
                 {video.kind === 'sample' && (
                   <p className="text-[11.5px] leading-relaxed text-ink-soft">
-                    A stand in junction so you can see the flow: cars in both directions, a rider
+                    A stand-in junction so you can see the flow: cars in both directions, a rider
                     going against traffic, and a vehicle parked on the crossing. Analysing it shows
                     how Third Eye tags each violation with a timestamp and plate.
                   </p>
@@ -488,8 +632,9 @@ export default function TrafficDetection() {
                       users.</span>{' '}
                       On submit it boxes every vehicle and person in your{' '}
                       {video.kind === 'image' ? 'image' : 'frame'} for real, and runs the authenticity
-                      engine separately. It does not read helmet, seatbelt or signal state, so pick
-                      the violation below
+                      engine separately. When AI reading is on, the photo is also checked against
+                      the India traffic rules list and anything it clearly sees is filled in
+                      for you. Otherwise pick the violation below
                       {video.kind === 'image' ? ' and tap the rider or vehicle it applies to' : ''}.
                       An officer then confirms it.
                     </p>
@@ -510,6 +655,96 @@ export default function TrafficDetection() {
                           </button>
                         )}
                       </div>
+                    )}
+                    {ai.status === 'running' && (
+                      <div className="flex items-center gap-2 rounded-lg border border-civic/30 bg-civic/10 px-3 py-2 text-[11.5px] font-semibold text-navy">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" /> AI is checking the photo against the traffic rules list…
+                      </div>
+                    )}
+                    {video.kind === 'video' && aiAvail && ai.status !== 'running' && (
+                      <button
+                        type="button"
+                        onClick={() => void runAi(grabFrame())}
+                        className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-civic/40 bg-civic/10 px-3 py-2 text-[12px] font-semibold text-navy hover:bg-civic/20"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" /> Read a different frame: pause on it, then tap here
+                      </button>
+                    )}
+                    {ai.status === 'done' && (
+                      <div className="rounded-xl border border-civic/30 bg-civic/10 p-3">
+                        <div className="flex items-start gap-2">
+                          <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-civic" />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[12.5px] font-bold text-navy">AI read of this {video.kind === 'image' ? 'image' : 'frame'}</p>
+                            {ai.scene.findings.length === 0 ? (
+                              <p className="mt-1 text-[12px] leading-relaxed text-ink-soft">
+                                The AI did not clearly see any violation from the traffic rules list.
+                                {ai.scene.sceneSummary ? ` It sees: ${ai.scene.sceneSummary}` : ''} If you saw one,
+                                pick it below. A photo cannot show some offences, such as speeding or drunk
+                                driving, so an officer or other evidence is needed for those.
+                              </p>
+                            ) : (
+                              <ul className="mt-1 space-y-2">
+                                {ai.scene.findings.map((f, i) => {
+                                  const added = isUsed(f)
+                                  return (
+                                    <li key={i} className="text-[12px] leading-relaxed text-ink-soft">
+                                      <span className="font-semibold text-ink">{f.rule.name}</span>
+                                      {` · ${f.confidence}% sure`}
+                                      {!added && <span className="text-amber-ink">{' · not added yet'}</span>}
+                                      {!added && f.appType && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setAccepted((prev) => new Set(prev).add(f.rule.id))
+                                            setPicked((prev) => new Set(prev).add(f.appType as ViolationType))
+                                          }}
+                                          className="ml-2 rounded-md border border-civic px-2 py-0.5 text-[11px] font-semibold text-civic hover:bg-civic/10"
+                                        >
+                                          Add to report
+                                        </button>
+                                      )}
+                                      {f.evidence && <span className="block text-[11.5px] text-ink-faint">{f.evidence}</span>}
+                                      <span className="block text-[11px] text-ink-faint">
+                                        {ruleCitation(f.rule)}. Reference fine {f.rule.fine.first}.
+                                      </span>
+                                      {f.plate === 'missing_or_covered' && (
+                                        <span className="block text-[11px] text-amber-ink">
+                                          Number plate looks missing or covered. The AI never reads plate characters.
+                                        </span>
+                                      )}
+                                    </li>
+                                  )
+                                })}
+                              </ul>
+                            )}
+                            {!ai.scene.verified && (
+                              <p className="mt-2 rounded-md bg-amber-soft/70 px-2 py-1.5 text-[11.5px] leading-relaxed text-amber-ink">
+                                The AI's second check did not run, so nothing was filled in for you. Tap Add
+                                on a suggestion above if it is right, or pick the violation yourself.
+                              </p>
+                            )}
+                            <p className="mt-2 text-[11.5px] leading-relaxed text-navy">
+                              These are possible violations only, and an officer confirms every one. Each one was
+                              checked a second time before it was shown. Fines are central reference amounts, and
+                              states can set their own.
+                            </p>
+                            <div className="mt-2 flex items-center justify-between gap-2 text-[10.5px] text-ink-faint">
+                              <span className="truncate">Read by {ai.scene.model}</span>
+                              <button
+                                type="button"
+                                onClick={resetAi}
+                                className="shrink-0 font-semibold hover:text-danger"
+                              >
+                                Ignore AI
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                    {(ai.status === 'unavailable' || ai.status === 'error') && (
+                      <p className="rounded-lg bg-canvas px-3 py-2 text-[11.5px] leading-relaxed text-ink-soft">{ai.message}</p>
                     )}
                     <div>
                       <p className="eyebrow mb-1.5">
@@ -572,7 +807,7 @@ export default function TrafficDetection() {
                   <div className="flex items-center gap-2">
                     {!analyzing && (
                       <button
-                        onClick={() => { setVideo(null); setMarker(null); setPicked(new Set()); setNote("") }}
+                        onClick={() => { setVideo(null); setMarker(null); setPicked(new Set()); setNote(""); resetAi() }}
                         className="rounded-lg p-2 text-ink-faint hover:bg-canvas hover:text-ink"
                         aria-label="Remove clip"
                       >
@@ -581,6 +816,7 @@ export default function TrafficDetection() {
                     )}
                     <Button
                       onClick={run}
+                      arrow
                       loading={analyzing}
                       disabled={video.kind !== 'sample' && picked.size === 0}
                     >
@@ -605,7 +841,7 @@ export default function TrafficDetection() {
             subtitle={`${Object.keys(VIOLATION_META).length} violation types, plus number plate recognition`}
           />
           <div className="px-5 py-4">
-            <p className="text-[11px] font-bold uppercase tracking-wide text-ink-faint">
+            <p className="text-[12px] font-medium text-ink-faint">
               Marked in the sample scene
             </p>
             <div className="mt-2 flex flex-wrap gap-1.5">

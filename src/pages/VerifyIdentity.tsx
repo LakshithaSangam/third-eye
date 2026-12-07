@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
   BadgeCheck,
@@ -7,10 +7,12 @@ import {
   IdCard,
   Lock,
   LogOut,
+  Mail,
   ScanFace,
   ShieldCheck,
-  Smartphone,
+  X,
 } from 'lucide-react'
+import type { IdCheckMode } from '@/lib/idCheck'
 import { useAuth } from '@/context/AuthContext'
 import { useKyc, ID_STAGES, type IdCheck } from '@/context/KycContext'
 import { useToast } from '@/context/ToastContext'
@@ -25,11 +27,13 @@ import { AnalyzingOverlay } from '@/components/ui/AnalyzingOverlay'
 
 export default function VerifyIdentity() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const from = (location.state as { from?: string } | null)?.from
   const { user, signOut } = useAuth()
   const kyc = useKyc()
   const toast = useToast()
 
-  const [step, setStep] = useState<1 | 2>(kyc.state.phoneVerified ? 2 : 1)
+  const [step, setStep] = useState<1 | 2>(kyc.contactVerified ? 2 : 1)
 
   return (
     <div className="relative min-h-screen bg-navy-900 px-4 py-10 text-white">
@@ -46,8 +50,8 @@ export default function VerifyIdentity() {
         </div>
 
         <div className="mt-8">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-civic-50/80">
-            One person · one account
+          <p className="text-[12px] font-semibold text-civic-50/80">
+            {from ? 'Verify once to file reports' : 'One person · one account'}
           </p>
           <h1 className="mt-2 text-[26px] font-extrabold leading-tight tracking-tight">
             Verify your identity
@@ -58,16 +62,16 @@ export default function VerifyIdentity() {
           </p>
         </div>
 
-        <Stepper step={step} phoneDone={kyc.state.phoneVerified} idDone={kyc.state.idVerified} />
+        <Stepper step={step} contactDone={kyc.contactVerified} idDone={kyc.state.idVerified} />
 
         <div className="mt-5 rounded-card border border-white/10 bg-paper p-5 text-ink shadow-float">
           {step === 1 ? (
-            <PhoneStep onDone={() => setStep(2)} />
+            <EmailStep onDone={() => setStep(2)} />
           ) : (
             <IdStep
               onDone={() => {
                 toast.success('Identity verified', 'Welcome to Third Eye.')
-                navigate('/', { replace: true })
+                navigate(from ?? '/home', { replace: true })
               }}
             />
           )}
@@ -75,8 +79,8 @@ export default function VerifyIdentity() {
 
         <p className="mt-4 flex items-start gap-2 text-[11.5px] leading-relaxed text-white/55">
           <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          We keep only a hashed reference to your ID, never the number itself. Phone verification is
-          handled by Firebase Authentication.
+          We keep only a hashed reference to your ID, never the number itself. Your e-mail is
+          verified by Firebase Authentication.
         </p>
         {user && (
           <p className="mt-2 text-center text-[11px] text-white/40">
@@ -97,7 +101,7 @@ export default function VerifyIdentity() {
         )}
       </div>
 
-      {/* invisible reCAPTCHA mount point for Firebase phone auth */}
+      {/* invisible reCAPTCHA mount point, used only if phone verification is switched on later */}
       <div id="recaptcha-container" />
     </div>
   )
@@ -105,15 +109,15 @@ export default function VerifyIdentity() {
 
 function Stepper({
   step,
-  phoneDone,
+  contactDone,
   idDone,
 }: {
   step: 1 | 2
-  phoneDone: boolean
+  contactDone: boolean
   idDone: boolean
 }) {
   const items = [
-    { n: 1, label: 'Phone', icon: Smartphone, done: phoneDone },
+    { n: 1, label: 'E-mail', icon: Mail, done: contactDone },
     { n: 2, label: 'Government ID', icon: IdCard, done: idDone },
   ]
   return (
@@ -148,26 +152,49 @@ function Stepper({
 }
 
 /* ------------------------------------------------------------------ */
-/*  Step 1 — phone + OTP                                                */
+/*  Step 1: verify the e-mail address (free, no SMS)                    */
 /* ------------------------------------------------------------------ */
 
-function PhoneStep({ onDone }: { onDone: () => void }) {
+function EmailStep({ onDone }: { onDone: () => void }) {
+  const { user, sendVerificationEmail, refreshEmailVerified } = useAuth()
   const kyc = useKyc()
-  const [stage, setStage] = useState<'enter' | 'code'>('enter')
-  const [phone, setPhone] = useState('+91 ')
-  const [code, setCode] = useState('')
+  const demo = kyc.mode === 'simulated'
+  const done = kyc.contactVerified
+  const [sent, setSent] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [cooldown, setCooldown] = useState(0)
+  const [err, setErr] = useState<string | null>(null)
 
-  if (kyc.state.phoneVerified) {
+  // after the link is sent, look for the click: every few seconds, and the moment the person comes back to this tab
+  useEffect(() => {
+    if (!sent || done || demo) return
+    const check = () => void refreshEmailVerified()
+    const t = window.setInterval(check, 4000)
+    window.addEventListener('focus', check)
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      window.clearInterval(t)
+      window.removeEventListener('focus', check)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [sent, done, demo, refreshEmailVerified])
+
+  useEffect(() => {
+    if (cooldown <= 0) return
+    const t = window.setTimeout(() => setCooldown((c) => c - 1), 1000)
+    return () => window.clearTimeout(t)
+  }, [cooldown])
+
+  if (done) {
     return (
       <div>
         <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-soft text-emerald">
             <BadgeCheck className="h-5 w-5" />
           </span>
-          <div>
-            <p className="text-[14px] font-bold text-ink">Phone verified</p>
-            <p className="text-[12.5px] text-ink-soft">{kyc.state.phoneNumber}</p>
+          <div className="min-w-0">
+            <p className="text-[14px] font-bold text-ink">E-mail verified</p>
+            <p className="truncate text-[12.5px] text-ink-soft">{user?.email || kyc.state.phoneNumber}</p>
           </div>
         </div>
         <Button className="mt-5" block onClick={onDone}>
@@ -179,103 +206,75 @@ function PhoneStep({ onDone }: { onDone: () => void }) {
 
   const send = async () => {
     setBusy(true)
+    setErr(null)
     try {
-      await kyc.startPhone(phone)
-      setStage('code')
-    } catch {
-      /* surfaced via kyc.error */
+      await sendVerificationEmail()
+      setSent(true)
+      setCooldown(30)
+    } catch (e) {
+      setErr((e as Error).message)
     } finally {
       setBusy(false)
     }
   }
 
-  const confirm = async () => {
+  const checkNow = async () => {
     setBusy(true)
-    try {
-      await kyc.confirmPhone(code)
-      onDone()
-    } catch {
-      /* surfaced via kyc.error */
-    } finally {
-      setBusy(false)
-    }
+    setErr(null)
+    const ok = await refreshEmailVerified()
+    setBusy(false)
+    if (!ok) setErr('Not verified yet. Open the link in the e-mail, then come back here.')
   }
 
   return (
     <div>
       <div className="flex items-center gap-3">
         <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-navy-50 text-navy">
-          <Smartphone className="h-5 w-5" />
+          <Mail className="h-5 w-5" />
         </span>
-        <div>
-          <p className="text-[14px] font-bold text-ink">Verify your phone number</p>
-          <p className="text-[12.5px] text-ink-soft">
-            {stage === 'enter'
-              ? 'One number can be linked to one account only.'
-              : `Enter the 6 digit code sent to ${phone.trim()}.`}
+        <div className="min-w-0">
+          <p className="text-[14px] font-bold text-ink">Verify your e-mail</p>
+          <p className="truncate text-[12.5px] text-ink-soft">
+            {sent ? `We sent a link to ${user?.email}.` : 'We send a link to confirm this address is yours.'}
           </p>
         </div>
       </div>
 
-      <div>
-        {stage === 'enter' ? (
-          <motion.div
-            key="enter"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="mt-4"
-          >
-            <label className="label" htmlFor="phone">
-              Mobile number
-            </label>
-            <input
-              id="phone"
-              className="field"
-              inputMode="tel"
-              placeholder="+91 98765 43210"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-            />
-            {kyc.error && <p className="mt-1.5 text-[12px] font-medium text-danger">{kyc.error}</p>}
-            <Button className="mt-4" block loading={busy} onClick={send}>
-              Send code
+      <div className="mt-4">
+        {demo ? (
+          <>
+            <p className="mb-3 rounded-lg bg-amber-soft px-3 py-2 text-[11.5px] font-medium leading-relaxed text-amber-ink">
+              Demo mode. No e-mail is sent. Use the button to continue.
+            </p>
+            <Button block onClick={kyc.confirmEmailSimulated}>
+              Mark e-mail as verified (demo)
             </Button>
-          </motion.div>
+          </>
+        ) : !sent ? (
+          <>
+            <p className="rounded-lg bg-navy-50 px-3 py-2 text-[12.5px] font-semibold text-ink">{user?.email}</p>
+            {err && <p className="mt-1.5 text-[12px] font-medium text-danger">{err}</p>}
+            <Button className="mt-4" block arrow loading={busy} onClick={send}>
+              Send verification link
+            </Button>
+          </>
         ) : (
-          <motion.div key="code" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-4">
-            {(kyc.mode === 'simulated' || kyc.phoneFallback) && (
-              <p className="mb-3 rounded-lg bg-amber-soft px-3 py-2 text-[11.5px] font-medium leading-relaxed text-amber-ink">
-                {kyc.mode === 'simulated'
-                  ? 'Demo mode. No SMS is sent. Enter the test code 123456.'
-                  : 'Live SMS is unavailable on this project. Enter the test code 123456.'}
-              </p>
-            )}
-            <label className="label" htmlFor="otp">
-              6 digit code
-            </label>
-            <input
-              id="otp"
-              className="field text-center text-[18px] font-bold tracking-[0.5em]"
-              inputMode="numeric"
-              maxLength={6}
-              placeholder="••••••"
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-            />
-            {kyc.error && <p className="mt-1.5 text-[12px] font-medium text-danger">{kyc.error}</p>}
-            <Button className="mt-4" block loading={busy} onClick={confirm}>
-              Verify phone
+          <>
+            <p className="text-[12.5px] leading-relaxed text-ink-soft">
+              Open the e-mail and tap the link. It can take a minute, and it may be in spam. This page moves on by itself once the link is opened.
+            </p>
+            {err && <p className="mt-1.5 text-[12px] font-medium text-danger">{err}</p>}
+            <Button className="mt-4" block loading={busy} onClick={checkNow}>
+              I have verified it
             </Button>
             <button
-              onClick={() => {
-                setStage('enter')
-                setCode('')
-              }}
-              className="mt-3 w-full text-center text-[12px] font-semibold text-ink-soft hover:text-navy"
+              onClick={send}
+              disabled={cooldown > 0 || busy}
+              className="mt-3 w-full text-center text-[12px] font-semibold text-ink-soft hover:text-navy disabled:opacity-50"
             >
-              Use a different number
+              {cooldown > 0 ? `Send the link again in ${cooldown}s` : 'Send the link again'}
             </button>
-          </motion.div>
+          </>
         )}
       </div>
     </div>
@@ -306,6 +305,8 @@ function IdStep({ onDone }: { onDone: () => void }) {
   const [stageIdx, setStageIdx] = useState(-1)
   const [checks, setChecks] = useState<IdCheck[]>([])
   const [score, setScore] = useState(0)
+  const [mode, setMode] = useState<IdCheckMode>('ai')
+  const [model, setModel] = useState<string | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
 
   const meta = ID_META[type]
@@ -329,6 +330,7 @@ function IdStep({ onDone }: { onDone: () => void }) {
       return
     }
     setFormError(null)
+    setChecks([])
     setPhase('checking')
     setStageIdx(0)
     const res = await kyc.submitId({
@@ -341,7 +343,16 @@ function IdStep({ onDone }: { onDone: () => void }) {
     setStageIdx(ID_STAGES.length)
     setChecks(res.checks)
     setScore(res.score)
+    setMode(res.mode)
+    setModel(res.model ?? null)
     await new Promise((r) => setTimeout(r, 400))
+    if (!res.ok) {
+      // the AI looked and something is wrong (or it could not finish): stay on the form so it can be fixed
+      setFormError(res.problem ?? 'The photos could not be accepted. Replace them and try again.')
+      setPhase('form')
+      setStageIdx(-1)
+      return
+    }
     setPhase('done')
   }
 
@@ -353,29 +364,23 @@ function IdStep({ onDone }: { onDone: () => void }) {
             <ShieldCheck className="h-5 w-5" />
           </span>
           <div>
-            <p className="text-[14px] font-bold text-ink">Identity verified</p>
+            <p className="text-[14px] font-bold text-ink">
+              {mode === 'ai' ? 'AI screening passed' : 'Demo verification complete'}
+            </p>
             <p className="text-[12.5px] text-ink-soft">
-              {ID_META[type].label} · match score {score}/100
+              {mode === 'ai'
+                ? `${ID_META[type].label} · ${score}% of checks passed${model ? ` · ${model}` : ''}`
+                : mode === 'sample'
+                  ? `${ID_META[type].label} · sample pictures, not read by AI`
+                  : `${ID_META[type].label} · photos not read, AI is off here`}
             </p>
           </div>
         </div>
-        <ul className="mt-4 space-y-2">
-          {checks.map((c) => (
-            <li key={c.label} className="flex gap-2.5">
-              <Check
-                className={cn(
-                  'mt-0.5 h-3.5 w-3.5 shrink-0',
-                  c.state === 'pass' ? 'text-emerald' : 'text-amber',
-                )}
-                strokeWidth={3}
-              />
-              <div>
-                <p className="text-[12px] font-semibold text-ink">{c.label}</p>
-                <p className="text-[11.5px] leading-relaxed text-ink-soft">{c.detail}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <ChecksList checks={checks} />
+        <p className="mt-3 rounded-lg bg-amber-soft px-3 py-2 text-[11.5px] leading-relaxed text-amber-ink">
+          This is a screening step. It does not check a government registry, so it does not prove who
+          you are.
+        </p>
         <Button
           className="mt-5"
           block
@@ -399,15 +404,15 @@ function IdStep({ onDone }: { onDone: () => void }) {
         <div>
           <p className="text-[14px] font-bold text-ink">Government ID and selfie</p>
           <p className="text-[12.5px] text-ink-soft">
-            Simulated verification for this MVP. No data leaves your browser.
+            An AI model reads both photos. Nothing is checked against a government registry.
           </p>
         </div>
       </div>
 
       <div className="mt-4 flex items-center justify-between gap-3 rounded-lg bg-amber-soft px-3 py-2">
         <p className="text-[11.5px] font-medium leading-relaxed text-amber-ink">
-          Demo mode. Nothing is checked against a registry. Use any number and any photos, or tap to
-          fill a sample.
+          Prototype. For a demo, use a sample or dummy ID rather than a real one, or tap to fill a
+          sample.
         </p>
         <Button variant="secondary" size="sm" onClick={fillDemo} className="shrink-0">
           Fill demo ID
@@ -454,7 +459,7 @@ function IdStep({ onDone }: { onDone: () => void }) {
             <p className="mt-1 text-[11.5px] text-danger">Enter at least 4 characters.</p>
           ) : (
             <p className="mt-1 text-[11.5px] text-ink-faint">
-              Demo build. Any number in this format works, nothing is checked against a registry.
+              The AI compares the last four characters with the number printed on the card.
             </p>
           )}
         </div>
@@ -489,12 +494,13 @@ function IdStep({ onDone }: { onDone: () => void }) {
         </div>
 
         {formError && <p className="text-[12px] font-medium text-danger">{formError}</p>}
+        {formError && checks.length > 0 && <ChecksList checks={checks} />}
 
         <div className="flex items-center gap-2 rounded-xl bg-navy-50 p-3">
           <ScanFace className="h-4 w-4 shrink-0 text-navy" />
           <p className="text-[11.5px] leading-relaxed text-navy">
-            In production this calls DigiLocker, Aadhaar eKYC or a KYC provider, storing only a
-            hashed reference.
+            The photos are sent to an AI model to be read and are not stored by Third Eye. In
+            production this would call DigiLocker or Aadhaar eKYC, storing only a hashed reference.
           </p>
         </div>
 
@@ -511,6 +517,29 @@ function IdStep({ onDone }: { onDone: () => void }) {
         currentIndex={stageIdx}
       />
     </div>
+  )
+}
+
+function ChecksList({ checks }: { checks: IdCheck[] }) {
+  return (
+    <ul className="mt-4 space-y-2">
+      {checks.map((c) => (
+        <li key={c.label} className="flex gap-2.5">
+          {c.state === 'fail' ? (
+            <X className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger" strokeWidth={3} />
+          ) : (
+            <Check
+              className={cn('mt-0.5 h-3.5 w-3.5 shrink-0', c.state === 'pass' ? 'text-emerald' : 'text-amber')}
+              strokeWidth={3}
+            />
+          )}
+          <div>
+            <p className="text-[12px] font-semibold text-ink">{c.label}</p>
+            <p className="text-[11.5px] leading-relaxed text-ink-soft">{c.detail}</p>
+          </div>
+        </li>
+      ))}
+    </ul>
   )
 }
 

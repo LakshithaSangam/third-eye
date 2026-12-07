@@ -17,13 +17,13 @@ export function LocalityChip() {
       <button
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          'flex items-center gap-1.5 rounded-lg border border-line bg-paper py-1.5 pl-2 pr-1.5 text-[12px] font-semibold text-ink-soft transition hover:border-civic hover:text-civic',
+          'flex h-10 items-center gap-1.5 rounded-full border border-line bg-paper pl-3 pr-2.5 text-[13px] font-semibold text-ink-soft transition duration-200 hover:scale-[1.04] hover:border-civic/60 hover:text-civic sm:h-11',
           open && 'border-civic text-civic',
         )}
         title="Current locality"
       >
         <span className="relative">
-          <MapPin className="h-3.5 w-3.5 text-civic" />
+          <MapPin className="h-4 w-4 text-civic" />
           {following && (
             <span className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-emerald ring-2 ring-paper" />
           )}
@@ -33,9 +33,9 @@ export function LocalityChip() {
       </button>
 
       {open && (
-        <div className="absolute right-0 top-11 z-40 w-64 overflow-hidden rounded-card border border-line bg-paper shadow-float">
+        <div className="absolute right-0 top-12 z-40 w-64 overflow-hidden rounded-card border border-line bg-paper shadow-float">
           <div className="border-b border-line px-3 py-2.5">
-            <p className="font-mono text-[10px] uppercase tracking-eyebrow text-ink-faint">
+            <p className="text-[11px] font-semibold text-ink-faint">
               Viewing reports in
             </p>
             <p className="text-[13px] font-bold text-ink">
@@ -84,7 +84,7 @@ export function LocalityChip() {
               {onDetected && <Check className="h-3.5 w-3.5 text-civic" />}
             </button>
           )}
-          <p className="border-b border-line px-3 pb-1.5 pt-2 font-mono text-[9px] uppercase tracking-eyebrow text-ink-faint">
+          <p className="border-b border-line px-3 pb-1.5 pt-2 text-[11px] font-semibold text-ink-faint">
             {detected ? 'Or pick a demo area' : `Areas (${localities.length})`}
           </p>
           <ul className="max-h-72 overflow-auto py-1">

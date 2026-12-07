@@ -30,7 +30,9 @@ export function localOffsetMeters(center: LatLng, point: LatLng): { east: number
 }
 
 export function formatDistance(km: number): string {
-  if (km < 1) return `${Math.round(km * 1000)} m`
+  const m = Math.round(km * 1000)
+  // 999.6 m rounds up to 1000, which must read as 1.0 km and not "1000 m"
+  if (m < 1000) return `${m} m`
   if (km < 10) return `${km.toFixed(1)} km`
   return `${Math.round(km)} km`
 }
@@ -84,6 +86,7 @@ export async function getCurrentLocation(): Promise<GeoPoint> {
           lat: pos.coords.latitude,
           lng: pos.coords.longitude,
           accuracy: pos.coords.accuracy,
+          fix: 'gps',
         }
         point.label = labelFor(point)
         resolve(point)
@@ -104,6 +107,7 @@ export function fallbackLocation(): GeoPoint {
     lat: +(DEFAULT_ANCHOR.lat + jitter()).toFixed(6),
     lng: +(DEFAULT_ANCHOR.lng + jitter()).toFixed(6),
     accuracy: 18 + Math.round(Math.random() * 20),
+    fix: 'fallback',
   }
   point.label = labelFor(point)
   return point

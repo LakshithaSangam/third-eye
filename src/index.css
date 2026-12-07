@@ -3,6 +3,11 @@
 @tailwind utilities;
 
 @layer base {
+  /* native checkboxes, radios and ranges follow the accent */
+  :root {
+    accent-color: rgb(var(--c-civic));
+  }
+
   /* ---------------------------------------------------------------- */
   /*  Theme tokens — space-separated RGB channels.                     */
   /*  Light = "warm paper" civic drawing. Dark = "night ops" console.  */
@@ -11,86 +16,95 @@
   :root {
     color-scheme: light;
 
-    --c-navy: 22 42 94;
-    --c-navy-50: 238 243 252;
-    --c-navy-100: 218 228 247;
-    --c-navy-600: 30 58 128;
+    /* "Emerald on dark beige" light: sandy beige paper, deep emerald accent */
+    --c-navy: 15 30 42;
+    --c-navy-50: 226 215 190;
+    --c-navy-100: 214 202 174;
+    --c-navy-600: 28 74 62;
 
-    --c-civic: 30 64 140;
-    --c-civic-50: 253 236 218;
-    --c-civic-100: 247 214 182;
-    --c-civic-600: 22 48 110;
-    --c-civic-bright: 59 111 224;
+    /* one clear green for everything you can act on */
+    --c-civic: 14 134 112;
+    --c-civic-50: 203 217 203;
+    --c-civic-100: 184 208 194;
+    --c-civic-600: 10 105 88;
+    --c-civic-bright: 69 191 162;
+    --c-violet: 20 118 120;
+    --c-on-civic: 255 255 255; /* text and icons that sit on a civic fill */
 
-    --c-emerald: 22 163 74;
-    --c-emerald-soft: 223 244 231;
-    --c-emerald-ink: 21 128 61;
+    --c-emerald: 14 130 96;
+    --c-emerald-soft: 200 220 190;
+    --c-emerald-ink: 12 92 66;
 
-    --c-amber: 234 130 30;
-    --c-amber-soft: 254 238 218;
-    --c-amber-ink: 154 82 10;
+    --c-amber: 201 112 24;
+    --c-amber-soft: 224 203 152;
+    --c-amber-ink: 106 66 8;
 
-    --c-danger: 220 60 60;
-    --c-danger-soft: 253 230 230;
-    --c-danger-ink: 170 38 38;
+    --c-danger: 196 58 50;
+    --c-danger-soft: 228 194 180;
+    --c-danger-ink: 142 42 30;
 
-    --c-canvas: 243 246 253;
-    --c-paper: 255 255 255;
-    --c-ink: 20 35 72;
-    --c-ink-soft: 80 95 130;
-    --c-ink-faint: 135 148 175;
-    --c-line: 223 230 244;
+    --c-canvas: 216 201 171;
+    --c-paper: 231 220 196;
+    --c-ink: 15 42 31;
+    --c-ink-soft: 70 66 52;
+    --c-ink-faint: 107 96 73;
+    --c-line: 194 176 141;
 
-    --c-grid: 22 42 94;
-    --c-shadow: 30 50 110;
+    --c-grid: 22 70 60;
+    --c-shadow: 40 30 10;
 
     /* non-tokenised surface bits that still need to flip */
-    --map-canvas: 232 239 250;
-    --map-line: 22 42 94;
-    --field-grid: 22 42 94;
-    --node-halo: 243 246 253;
+    --map-canvas: 224 211 185;
+    --map-line: 22 70 60;
+    --field-grid: 22 70 60;
+    --node-halo: 216 201 171;
   }
 
-  :root[data-theme='dark'] {
+  :root[data-theme='dark'],
+  /* .theme-night re-applies the dark palette to one region (the sign-in artwork panel) even while the app is in light */
+  .theme-night {
     color-scheme: dark;
 
-    --c-navy: 205 220 250; /* emphasis / heading ink reads BRIGHT on dark */
-    --c-navy-50: 22 34 66; /* subtle tint surface */
-    --c-navy-100: 30 44 84;
-    --c-navy-600: 170 195 240;
+    /* "Emerald night" dark: green-black, mint-emerald accent */
+    --c-navy: 214 240 226; /* emphasis / heading ink reads BRIGHT on dark */
+    --c-navy-50: 12 22 18;
+    --c-navy-100: 20 34 28;
+    --c-navy-600: 170 214 192;
 
-    --c-civic: 59 111 224; /* accent fill */
-    --c-civic-50: 54 38 30; /* active-nav tint: warm, like the peach in light */
-    --c-civic-100: 80 56 40;
-    --c-civic-600: 140 178 255; /* accent TEXT lightens on dark */
-    --c-civic-bright: 96 150 255;
+    --c-civic: 61 220 151; /* mint-emerald fill */
+    --c-civic-50: 11 30 22;
+    --c-civic-100: 17 52 38;
+    --c-civic-600: 61 220 151; /* accent TEXT */
+    --c-civic-bright: 134 240 192;
+    --c-violet: 45 190 160;
+    --c-on-civic: 4 38 26; /* dark text on the bright fill */
 
-    --c-emerald: 52 179 100;
-    --c-emerald-soft: 18 42 30;
-    --c-emerald-ink: 120 210 156;
+    --c-emerald: 72 198 148;
+    --c-emerald-soft: 10 38 30;
+    --c-emerald-ink: 130 220 180;
 
-    --c-amber: 240 150 50;
-    --c-amber-soft: 52 38 20;
-    --c-amber-ink: 244 190 120;
+    --c-amber: 244 170 70;
+    --c-amber-soft: 44 34 16;
+    --c-amber-ink: 246 200 130;
 
-    --c-danger: 232 90 90;
-    --c-danger-soft: 52 26 30;
-    --c-danger-ink: 240 160 160;
+    --c-danger: 229 118 109;
+    --c-danger-soft: 45 22 20;
+    --c-danger-ink: 240 170 164;
 
-    --c-canvas: 11 18 38;
-    --c-paper: 17 26 52;
-    --c-ink: 232 238 250;
-    --c-ink-soft: 160 175 210;
-    --c-ink-faint: 110 124 160;
-    --c-line: 38 52 92;
+    --c-canvas: 9 15 13;
+    --c-paper: 17 27 23;
+    --c-ink: 232 245 238;
+    --c-ink-soft: 160 184 171;
+    --c-ink-faint: 123 148 136;
+    --c-line: 31 46 39;
 
-    --c-grid: 140 170 230;
+    --c-grid: 154 200 176;
     --c-shadow: 0 0 0;
 
-    --map-canvas: 14 22 44;
-    --map-line: 140 170 230;
-    --field-grid: 140 170 230;
-    --node-halo: 17 26 52;
+    --map-canvas: 12 22 18;
+    --map-line: 154 200 176;
+    --field-grid: 154 200 176;
+    --node-halo: 17 27 23;
   }
 
   html,
@@ -102,16 +116,11 @@
   body {
     @apply bg-canvas text-ink font-sans antialiased;
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'ss01', 'tnum';
-    /* faint blueprint field behind the whole app */
-    background-image:
-      radial-gradient(rgb(var(--field-grid) / 0.045) 1px, transparent 1.4px),
-      linear-gradient(rgb(var(--field-grid) / 0.028) 1px, transparent 1px),
-      linear-gradient(90deg, rgb(var(--field-grid) / 0.028) 1px, transparent 1px);
-    background-size:
-      22px 22px,
-      110px 110px,
-      110px 110px;
-    background-position: center;
+    text-rendering: optimizeLegibility;
+    /* a faint blue-violet glow at the top of every page */
+    background-image: radial-gradient(900px 420px at 78% -8%, rgb(var(--c-civic) / 0.1), transparent 70%),
+      radial-gradient(700px 360px at 12% -12%, rgb(var(--c-violet) / 0.07), transparent 70%);
+    background-repeat: no-repeat;
     background-attachment: fixed;
   }
 
@@ -123,11 +132,10 @@
     -webkit-tap-highlight-color: transparent;
   }
 
-  /* Focus ring — the accent, square-ish */
+  /* Focus ring: the accent, following whatever shape the control already has */
   :focus-visible {
     outline: 2px solid rgb(var(--c-civic));
     outline-offset: 2px;
-    border-radius: 4px;
   }
 
   input,
@@ -149,87 +157,112 @@
 }
 
 @layer components {
+  /* sign-in / create-account column: spacing steps down with the window height so the whole form always fits the card */
+  .auth-col {
+    --a-in: 44px;
+    --a-gap: 14px;
+    --a-sec: 20px;
+    --a-h1: 30px;
+    --a-top: 24px;
+  }
+  @media (max-height: 880px) {
+    .auth-col { --a-in: 42px; --a-gap: 11px; --a-sec: 16px; --a-h1: 28px; --a-top: 18px; }
+  }
+  @media (max-height: 780px) {
+    .auth-col { --a-in: 40px; --a-gap: 9px; --a-sec: 12px; --a-h1: 26px; --a-top: 14px; }
+  }
+  @media (max-height: 680px) {
+    .auth-col { --a-in: 38px; --a-gap: 7px; --a-sec: 8px; --a-h1: 24px; --a-top: 10px; }
+  }
+
   /* ---------------------------------------------------------------- */
-  /*  Signature: the "survey panel"                                    */
-  /*  hairline frame · layered depth · accent node rule · crop marks   */
+  /*  Cards: a white surface, a hairline and a soft lift. Nothing more. */
   /* ---------------------------------------------------------------- */
   .card {
     @apply relative rounded-card border border-line bg-paper shadow-card;
   }
-
-  /* accent rule + node tick along the top edge — the recurring brand mark */
-  .card::before {
-    content: '';
-    position: absolute;
-    left: 14px;
-    right: 14px;
-    top: 0;
-    height: 2px;
-    background: linear-gradient(
-      90deg,
-      rgb(var(--c-civic)) 0,
-      rgb(var(--c-civic)) 26px,
-      rgb(var(--c-civic) / 0.28) 26px,
-      rgb(var(--c-civic) / 0.14) 60%,
-      transparent 100%
-    );
+  /* a faint sheen from the top edge, so surfaces read as glass in the dark theme */
+  :root[data-theme='dark'] .card {
+    background-image: linear-gradient(180deg, rgb(255 255 255 / 0.035), transparent 38%);
   }
-  .card::after {
-    content: '';
-    position: absolute;
-    left: 11px;
-    top: -2px;
-    width: 6px;
-    height: 6px;
-    background: rgb(var(--c-civic));
-    transform: rotate(45deg);
-    box-shadow: 0 0 0 3px rgb(var(--node-halo));
+  /* big numbers: strong, tight, tabular */
+  .stat {
+    @apply font-semibold tabular-nums tracking-[-0.03em] text-ink;
   }
 
-  /* corner crop-marks — surveyor's frame (rendered as child spans, see CornerTicks) */
+  /* the old surveyor's crop-marks are retired; CornerTicks still renders them, they just do not show */
   .tick {
-    position: absolute;
-    width: 9px;
-    height: 9px;
-    border-color: rgb(var(--c-ink) / 0.3);
-    pointer-events: none;
-    transition:
-      width 0.18s ease,
-      height 0.18s ease;
-  }
-  .tick-bl {
-    left: 7px;
-    bottom: 7px;
-    border-left: 1.5px solid;
-    border-bottom: 1.5px solid;
-  }
-  .tick-tr {
-    right: 7px;
-    top: 7px;
-    border-right: 1.5px solid;
-    border-top: 1.5px solid;
-  }
-  .group:hover .tick {
-    width: 13px;
-    height: 13px;
+    display: none;
   }
 
-  /* technical label — engineering-drawing voice */
+  /* small section label */
   .eyebrow {
-    @apply font-mono text-[10.5px] font-semibold uppercase tracking-eyebrow text-ink-faint;
+    @apply text-[12px] font-medium text-ink-faint;
+  }
+  /* upload areas: a soft glowing drop target */
+  .dropzone {
+    @apply relative flex flex-col items-center justify-center overflow-hidden rounded-3xl border-2 border-dashed border-civic/30 px-6 py-12 text-center transition duration-200;
+    background:
+      radial-gradient(420px 200px at 50% 0%, rgb(var(--c-civic) / 0.14), transparent 70%),
+      rgb(var(--c-ink) / 0.02);
+  }
+  .dropzone:hover,
+  .dropzone[data-over='true'] {
+    @apply border-civic/70;
+    background:
+      radial-gradient(460px 240px at 50% 0%, rgb(var(--c-civic) / 0.24), transparent 70%),
+      rgb(var(--c-civic) / 0.04);
+  }
+  .dropzone-icon {
+    @apply mb-1 grid h-14 w-14 place-items-center rounded-2xl text-civic-on;
+    background-image: linear-gradient(135deg, rgb(var(--c-civic-bright)), rgb(var(--c-violet)));
+    box-shadow: 0 14px 34px -10px rgb(var(--c-civic) / 0.85), inset 0 1px 0 rgb(255 255 255 / 0.25);
+  }
+  /* soft list row that lifts on hover */
+  .row-link {
+    @apply relative flex items-center gap-4 px-4 py-3.5 transition duration-200 sm:px-5;
+  }
+  .row-link:hover {
+    background: linear-gradient(90deg, rgb(var(--c-civic) / 0.08), transparent 70%);
+  }
+
+  /* cards that can be pressed lift a little */
+  a.card,
+  button.card,
+  .card[role='button'] {
+    @apply transition duration-200 ease-out hover:-translate-y-0.5 hover:border-civic/40 hover:shadow-panel;
+  }
+  :root[data-theme='dark'] .card {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.04),
+      0 10px 28px -14px rgb(0 0 0 / 0.55);
+  }
+
+  /* loading placeholders */
+  .skeleton {
+    @apply relative overflow-hidden rounded-lg bg-ink/[0.07];
+  }
+  .skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgb(var(--c-ink) / 0.08), transparent);
+    animation: shimmer 1.6s infinite;
   }
   .tech {
     @apply font-mono tabular-nums;
   }
 
   .field {
-    @apply w-full rounded-lg border border-line bg-paper px-3.5 py-2.5 text-sm text-ink
-      placeholder:text-ink-faint transition
-      focus:border-civic focus:outline-none focus:ring-4 focus:ring-civic/10;
+    @apply w-full rounded-xl border border-line bg-paper px-4 py-3 text-[14.5px] text-ink
+      placeholder:text-ink-faint transition duration-200
+      hover:border-ink-faint/50
+      focus:border-civic focus:outline-none focus:ring-4 focus:ring-civic/15;
   }
 
   .label {
-    @apply mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-eyebrow text-ink-soft;
+    @apply mb-1.5 block text-[12.5px] font-semibold text-ink-soft;
   }
 
   /* Map-inspired street grid backdrop */
@@ -287,4 +320,233 @@
   .no-rule::after {
     display: none;
   }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Interaction layer (driven by components/fx/FxEngine + RevealRoot)   */
+/* ------------------------------------------------------------------ */
+/* a soft light that follows the cursor across cards and spotlight surfaces */
+.card::before,
+.fx-spot::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  background: radial-gradient(340px circle at var(--mx, 50%) var(--my, 50%), rgb(var(--c-civic-bright) / 0.11), transparent 62%);
+}
+/* on the beige light theme the glow is a deep Ice teal, so it darkens the surface instead of lightening it */
+:root:not([data-theme='dark']) .card::before,
+:root:not([data-theme='dark']) .fx-spot::before {
+  background: radial-gradient(360px circle at var(--mx, 50%) var(--my, 50%), rgb(var(--c-civic-600) / 0.3), transparent 64%);
+}
+.card:hover::before,
+.fx-spot:hover::before {
+  opacity: 1;
+}
+.fx-spot {
+  position: relative;
+}
+
+/* scroll reveal: hidden until ScrollTrigger brings each block in (RevealRoot clears it, with a 3 s fail-safe) */
+[data-fx-item]:not([data-fx-done]) {
+  opacity: 0;
+  transform: translateY(24px);
+  will-change: transform, opacity;
+}
+
+/* tactile press for every real button, composing with whatever transform it already has */
+button:not(:disabled):not([data-map-control]):not([role='switch']):active,
+a.fx-press:active {
+  scale: 0.97;
+}
+
+/* click ripple */
+.fx-ripple {
+  position: absolute;
+  z-index: 0;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: radial-gradient(circle, rgb(255 255 255 / 0.45), rgb(255 255 255 / 0.12) 55%, transparent 70%);
+  transform: translate(-50%, -50%) scale(0);
+  animation: fx-ripple 0.65s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+}
+@keyframes fx-ripple {
+  to {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0;
+  }
+}
+
+/* button label that rolls up to reveal its twin, like the reference's character roll */
+.btn-roll {
+  position: relative;
+  display: inline-flex;
+  overflow: hidden;
+  height: 1.3em;
+  line-height: 1.3em;
+  vertical-align: middle;
+}
+.btn-roll > span {
+  display: block;
+  white-space: nowrap;
+  transition: transform 0.45s cubic-bezier(0.7, 0, 0.2, 1);
+}
+.btn-roll > span:last-child {
+  position: absolute;
+  left: 0;
+  top: 100%;
+}
+:is(button, a):hover:not(:disabled) .btn-roll > span {
+  transform: translateY(-100%);
+}
+
+/* an arrow that exits right as a twin enters from the left */
+.btn-arrow {
+  position: relative;
+  display: inline-grid;
+  width: 1.05em;
+  height: 1.05em;
+  overflow: hidden;
+  flex: none;
+}
+.btn-arrow > svg {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  transition: transform 0.45s cubic-bezier(0.7, 0, 0.2, 1);
+}
+.btn-arrow > svg + svg {
+  transform: translateX(-130%);
+}
+:is(button, a):hover:not(:disabled) .btn-arrow > svg:first-child {
+  transform: translateX(130%);
+}
+:is(button, a):hover:not(:disabled) .btn-arrow > svg + svg {
+  transform: none;
+}
+
+
+/* images wipe in left to right when they first load */
+.fx-img-reveal {
+  animation: fx-img-reveal 0.8s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@keyframes fx-img-reveal {
+  from { clip-path: inset(0 100% 0 0); transform: scale(1.12); }
+  to { clip-path: inset(0 0 0 0); transform: scale(1); }
+}
+
+/* popovers and cards spring in from where they belong */
+@keyframes fx-pop-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+/* the 2D / 3D label flips over like a switch */
+.fx-flip { animation: fx-flip 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes fx-flip {
+  from { opacity: 0; transform: perspective(200px) rotateX(-90deg); }
+  to { opacity: 1; transform: perspective(200px) rotateX(0); }
+}
+/* a chosen pin hops once */
+.fx-pin-selected { animation: fx-hop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes fx-hop {
+  0% { transform: translateY(0) scale(1); }
+  40% { transform: translateY(-14px) scale(1.12); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+/* 3D tilt toward the cursor */
+/* a light sweep across the main call to action */
+.btn-shine::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(108deg, transparent 32%, rgb(255 255 255 / 0.3) 50%, transparent 68%);
+  transform: translateX(-130%);
+  transition: transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.btn-shine:hover:not(:disabled)::after {
+  transform: translateX(130%);
+}
+
+/* 3D tilt toward the cursor */
+[data-tilt] {
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.22s ease-out;
+  will-change: transform;
+}
+
+/* tiny, different icon animations for the dock (individual properties, so they compose with Tailwind transforms) */
+@keyframes fx-wiggle { 0%, 100% { rotate: 0deg; } 25% { rotate: -16deg; } 75% { rotate: 16deg; } }
+@keyframes fx-pop { 50% { scale: 1.3; } }
+@keyframes fx-spin-back { to { rotate: -360deg; } }
+@keyframes fx-spin-hex { to { rotate: 120deg; } }
+@keyframes fx-nudge { 40% { translate: 4px 0; } 70% { translate: -1px 0; } }
+@keyframes fx-bob { 40% { translate: 0 -4px; } 70% { translate: 0 1px; } }
+@keyframes fx-record { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+.group:hover [data-anim='wiggle'], .group:focus-visible [data-anim='wiggle'] { animation: fx-wiggle 0.55s ease; }
+.group:hover [data-anim='pop'], .group:focus-visible [data-anim='pop'] { animation: fx-pop 0.45s ease; }
+.group:hover [data-anim='spin-back'], .group:focus-visible [data-anim='spin-back'] { animation: fx-spin-back 0.7s cubic-bezier(0.4, 0, 0.2, 1); }
+.group:hover [data-anim='gear'], .group:focus-visible [data-anim='gear'] { animation: fx-spin-hex 0.6s cubic-bezier(0.3, 0, 0.2, 1) forwards; }
+.group:hover [data-anim='nudge'], .group:focus-visible [data-anim='nudge'] { animation: fx-nudge 0.5s ease; }
+.group:hover [data-anim='bob'], .group:focus-visible [data-anim='bob'] { animation: fx-bob 0.5s ease; }
+.group:hover [data-anim='record'], .group:focus-visible [data-anim='record'] { animation: fx-record 0.9s ease-in-out 1; }
+
+/* the ring that trails the mouse. Never hides the real cursor, never takes a click. */
+.fx-cursor {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 9999;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border-radius: 9999px;
+  border: 1.5px solid rgb(var(--c-civic-bright) / 0.6);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease, width 0.28s cubic-bezier(0.2, 0.7, 0.2, 1), height 0.28s cubic-bezier(0.2, 0.7, 0.2, 1),
+    margin 0.28s cubic-bezier(0.2, 0.7, 0.2, 1), background-color 0.25s ease, border-color 0.25s ease;
+}
+.fx-cursor[data-on='1'] { opacity: 1; }
+.fx-cursor[data-state='link'] {
+  width: 58px;
+  height: 58px;
+  margin: -29px 0 0 -29px;
+  background: rgb(var(--c-civic) / 0.12);
+  border-color: rgb(var(--c-civic-bright) / 0.9);
+}
+.fx-cursor[data-state='down'] {
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  background: rgb(var(--c-civic) / 0.3);
+}
+.fx-cursor[data-state='text'] { opacity: 0; }
+@media (hover: none), (pointer: coarse), (prefers-reduced-motion: reduce) {
+  .fx-cursor { display: none; }
+}
+
+/* The map's tap popups and attribution, in the same soft style as the rest of the app */
+.maplibregl-popup-content {
+  border-radius: 14px;
+  padding: 10px 14px;
+  box-shadow: 0 2px 4px rgba(17, 24, 44, 0.08), 0 12px 28px -8px rgba(17, 24, 44, 0.28);
+  font-family: Inter, system-ui, sans-serif;
+}
+.maplibregl-ctrl-attrib.maplibregl-compact {
+  border-radius: 999px;
+  margin: 0 0 8px 8px;
+  background: rgb(var(--c-paper) / 0.9);
+  color: rgb(var(--c-ink-soft));
+  box-shadow: 0 1px 2px rgb(var(--c-shadow) / 0.1);
+}
+.maplibregl-ctrl-attrib a {
+  color: inherit;
+}
+.maplibregl-ctrl-attrib.maplibregl-compact-show {
+  border-radius: 14px;
 }

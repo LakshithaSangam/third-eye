@@ -5,24 +5,20 @@ type Tone = 'navy' | 'civic' | 'emerald' | 'amber' | 'danger'
 type Size = 'sm' | 'md' | 'lg'
 
 const TONES: Record<Tone, string> = {
-  navy: 'text-navy',
-  civic: 'text-civic',
-  emerald: 'text-emerald',
-  amber: 'text-amber-ink',
-  danger: 'text-danger',
+  navy: 'from-civic/20 to-accent/10 text-civic-600 ring-civic/20',
+  civic: 'from-civic/25 to-civic/5 text-civic-600 ring-civic/25',
+  emerald: 'from-emerald/25 to-emerald/5 text-emerald-ink ring-emerald/25',
+  amber: 'from-amber/25 to-amber/5 text-amber-ink ring-amber/25',
+  danger: 'from-danger/25 to-danger/5 text-danger-ink ring-danger/25',
 }
 
 const SIZES: Record<Size, string> = {
-  sm: 'h-7 w-7',
-  md: 'h-9 w-9',
-  lg: 'h-11 w-11',
+  sm: 'h-7 w-7 rounded-lg',
+  md: 'h-9 w-9 rounded-xl',
+  lg: 'h-11 w-11 rounded-2xl',
 }
 
-/**
- * Houses any icon in Third Eye's instrument frame: a hairline square with
- * clipped corner ticks and a faint inner shadow. Gives every icon a consistent,
- * custom civic treatment without swapping the underlying glyph set.
- */
+/** Houses any icon in a soft gradient chip, so every icon in the app has the same treatment. */
 export function Glyph({
   children,
   tone = 'navy',
@@ -35,17 +31,7 @@ export function Glyph({
   className?: string
 }) {
   return (
-    <span
-      className={cn(
-        'relative inline-flex shrink-0 items-center justify-center rounded-[7px] border border-line bg-canvas shadow-inset',
-        SIZES[size],
-        TONES[tone],
-        className,
-      )}
-    >
-      {/* corner ticks */}
-      <span className="pointer-events-none absolute left-[3px] top-[3px] h-1.5 w-1.5 border-l border-t border-current opacity-40" />
-      <span className="pointer-events-none absolute bottom-[3px] right-[3px] h-1.5 w-1.5 border-b border-r border-current opacity-40" />
+    <span className={cn('inline-flex shrink-0 items-center justify-center bg-gradient-to-br ring-1 ring-inset', SIZES[size], TONES[tone], className)}>
       {children}
     </span>
   )

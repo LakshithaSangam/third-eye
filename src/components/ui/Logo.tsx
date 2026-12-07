@@ -61,7 +61,7 @@ export function Wordmark({
         {subtitle && (
           <div
             className={cn(
-              'mt-1 whitespace-nowrap font-mono text-[8.5px] font-semibold uppercase tracking-[0.12em]',
+              'mt-1 whitespace-nowrap text-[11.5px] font-semibold',
               onDark ? 'text-white/60' : 'text-ink-faint',
             )}
           >

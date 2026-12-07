@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { BarChart3, Bell, BellOff, BellRing, LogOut, Menu, Monitor, Moon, RotateCcw, Search, Settings as SettingsIcon, ShieldCheck, Sparkles, Sun, UserRound, X } from 'lucide-react'
@@ -18,10 +18,11 @@ import { cn } from '@/lib/utils'
 import { StatusBadge } from '@/components/ui/Badge'
 import { LocalityChip } from '@/components/ui/LocalityChip'
 
-export function TopBar({ onOpenSidebar }: { onOpenSidebar: () => void }) {
+/** `floating`: on a wide screen the bar is a glass pill laid over the full-window map instead of a strip above the page. */
+export function TopBar({ onOpenSidebar, floating = false }: { onOpenSidebar: () => void; floating?: boolean }) {
   const navigate = useNavigate()
   const { user, signOut, mode } = useAuth()
-  const { state: kyc, resetForCurrentUser } = useKyc()
+  const { state: kyc, resetForCurrentUser, contactVerified } = useKyc()
   const { reports, traffic, resetDemoData } = useStore()
   const { hasDemoData, load: loadDemo, remove: removeDemo } = useDemoData()
   const { enabled: proximityOn, setEnabled: setProximityOn } = useProximity()
@@ -42,6 +43,19 @@ export function TopBar({ onOpenSidebar }: { onOpenSidebar: () => void }) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState<'search' | 'notif' | 'profile' | null>(null)
   const close = () => setOpen(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  // Ctrl/Cmd + K jumps to search from anywhere (a convenience; the box still works as before)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        inputRef.current?.focus()
+        inputRef.current?.select()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   const searchRef = useClickOutside<HTMLDivElement>(() => setOpen((o) => (o === 'search' ? null : o)))
   const notifRef = useClickOutside<HTMLDivElement>(() => setOpen((o) => (o === 'notif' ? null : o)))
   const profileRef = useClickOutside<HTMLDivElement>(() => setOpen((o) => (o === 'profile' ? null : o)))
@@ -89,28 +103,45 @@ export function TopBar({ onOpenSidebar }: { onOpenSidebar: () => void }) {
     .toUpperCase()
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-paper/85 px-4 backdrop-blur-md relative after:pointer-events-none after:absolute after:inset-x-0 after:-bottom-px after:h-px after:bg-gradient-to-r after:from-civic/50 after:via-civic/10 after:to-transparent sm:px-6">
+    <header
+      className={cn(
+        'sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-line bg-paper/85 px-3 backdrop-blur-md sm:gap-3 sm:px-6',
+        // wide screens: a floating rounded bar on every page (no full-width strip with square corners behind the pill)
+        'lg:top-3 lg:mx-4 lg:mt-3 lg:h-14 lg:rounded-full lg:border lg:border-line/70 lg:bg-paper/80 lg:px-3 lg:shadow-float lg:backdrop-blur-xl',
+        floating && 'lg:absolute lg:inset-x-auto lg:left-[92px] lg:right-4 lg:top-3 lg:z-[70] lg:mx-0 lg:mt-0',
+      )}
+    >
       <button
         onClick={onOpenSidebar}
-        className="rounded-lg border border-line p-2 text-ink-soft hover:border-civic hover:text-civic lg:hidden"
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line text-ink-soft transition duration-200 hover:scale-[1.08] hover:border-civic/60 hover:text-civic sm:h-11 sm:w-11 lg:hidden"
         aria-label="Open menu"
       >
         <Menu className="h-5 w-5" />
       </button>
 
       {/* Search */}
-      <div ref={searchRef} className="relative w-full max-w-md">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
+      <div ref={searchRef} className="relative min-w-0 flex-1 sm:max-w-md">
+        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
         <input
+          ref={inputRef}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value)
             setOpen('search')
           }}
           onFocus={() => setOpen('search')}
-          placeholder="Search reports, IDs, categories…"
-          className="h-10 w-full rounded-lg border border-line bg-paper pl-9 pr-8 font-mono text-[12.5px] placeholder:font-sans placeholder:text-ink-faint focus:border-civic focus:outline-none focus:ring-4 focus:ring-civic/10"
+          placeholder="Search…"
+          aria-label="Search reports, clips and IDs"
+          className={cn(
+            'h-11 w-full rounded-full border border-line bg-canvas pl-10 text-[14px] text-ink placeholder:text-ink-faint transition duration-200 hover:border-ink-faint/50 focus:border-civic focus:bg-paper focus:outline-none focus:ring-4 focus:ring-civic/15',
+            query ? 'pr-9' : 'pr-3 sm:pr-16',
+          )}
         />
+        {!query && (
+          <kbd className="pointer-events-none absolute right-3.5 top-1/2 hidden -translate-y-1/2 items-center gap-0.5 rounded-md border border-line bg-ink/[0.04] px-1.5 py-0.5 text-[11px] font-medium text-ink-faint sm:inline-flex">
+            Ctrl K
+          </kbd>
+        )}
         {query && (
           <button
             onClick={() => setQuery('')}
@@ -122,9 +153,11 @@ export function TopBar({ onOpenSidebar }: { onOpenSidebar: () => void }) {
         <AnimatePresence>
           {open === 'search' && query.trim() && (
             <motion.div
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 6 }}
+              initial={{ opacity: 0, y: -8, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -6, scale: 0.98, transition: { duration: 0.12 } }}
+              transition={{ type: 'spring', stiffness: 520, damping: 34 }}
+              style={{ transformOrigin: 'top left' }}
               className="absolute left-0 right-0 top-12 overflow-hidden rounded-card border border-line bg-paper shadow-float"
             >
               {results.length === 0 ? (
@@ -153,31 +186,39 @@ export function TopBar({ onOpenSidebar }: { onOpenSidebar: () => void }) {
         </AnimatePresence>
       </div>
 
-      <div className="ml-auto flex items-center gap-1.5">
+      <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
         <LocalityChip />
 
         {/* Theme */}
         <button
           onClick={cycleTheme}
-          className="rounded-lg border border-line bg-paper p-2 text-ink-soft transition hover:border-civic hover:text-civic"
+          data-ripple
+          data-magnetic="0.2"
+          className="group relative flex h-10 w-10 overflow-hidden items-center justify-center rounded-full border border-line bg-paper text-ink-soft transition duration-200 hover:scale-[1.08] hover:border-civic/60 hover:text-civic sm:h-11 sm:w-11"
           aria-label={`Theme: ${themePref}. Click to change.`}
           title={`Theme: ${themePref[0].toUpperCase()}${themePref.slice(1)}`}
         >
-          <ThemeIcon className="h-[17px] w-[17px]" strokeWidth={1.9} />
+          <span data-anim="gear" className="grid place-items-center">
+            <ThemeIcon className="h-[17px] w-[17px]" strokeWidth={1.9} />
+          </span>
         </button>
 
         {/* Notifications */}
         <div ref={notifRef} className="relative">
           <button
             onClick={() => setOpen((o) => (o === 'notif' ? null : 'notif'))}
+            data-ripple
+            data-magnetic="0.2"
             className={cn(
-              'relative rounded-lg border border-line bg-paper p-2 text-ink-soft transition hover:border-civic hover:text-civic',
+              'group relative flex h-10 w-10 overflow-hidden items-center justify-center rounded-full border border-line bg-paper text-ink-soft transition duration-200 hover:scale-[1.08] hover:border-civic/60 hover:text-civic sm:h-11 sm:w-11',
               open === 'notif' && 'border-civic text-civic',
             )}
             aria-label="Notifications"
           >
-            <Bell className="h-[17px] w-[17px]" strokeWidth={1.9} />
-            <span className="absolute -right-1 -top-1 flex h-2.5 w-2.5">
+            <span data-anim="wiggle" className="grid origin-top place-items-center">
+              <Bell className="h-[17px] w-[17px]" strokeWidth={1.9} />
+            </span>
+            <span className="absolute right-2 top-2 flex h-2.5 w-2.5">
               <span className="absolute inline-flex h-full w-full rounded-full bg-danger/70 animate-ring-out" />
               <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-danger ring-2 ring-paper" />
             </span>
@@ -185,9 +226,11 @@ export function TopBar({ onOpenSidebar }: { onOpenSidebar: () => void }) {
           <AnimatePresence>
             {open === 'notif' && (
               <motion.div
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 6 }}
+                initial={{ opacity: 0, y: -8, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.98, transition: { duration: 0.12 } }}
+                transition={{ type: 'spring', stiffness: 520, damping: 34 }}
+                style={{ transformOrigin: 'top right' }}
                 className="absolute right-0 top-12 w-80 overflow-hidden rounded-card border border-line bg-paper shadow-float"
               >
                 <div className="border-b border-line px-4 py-3">
@@ -223,14 +266,14 @@ export function TopBar({ onOpenSidebar }: { onOpenSidebar: () => void }) {
           <button
             onClick={() => setOpen((o) => (o === 'profile' ? null : 'profile'))}
             className={cn(
-              'flex items-center gap-2.5 rounded-lg border border-transparent py-1 pl-1 pr-2.5 transition hover:border-line hover:bg-paper',
+              'flex items-center gap-2.5 rounded-full border border-transparent py-1 pl-1 pr-1 transition duration-200 hover:border-line sm:pr-3 hover:bg-canvas',
               open === 'profile' && 'border-line bg-paper',
             )}
           >
             {user?.photoURL ? (
-              <img src={user.photoURL} alt="" className="h-8 w-8 rounded-[6px] object-cover" />
+              <img src={user.photoURL} alt="" className="h-9 w-9 rounded-full object-cover" />
             ) : (
-              <span className="flex h-8 w-8 items-center justify-center rounded-[6px] bg-civic font-mono text-[11px] font-bold text-white">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-civic text-[12px] font-bold text-civic-on">
                 {initials}
               </span>
             )}
@@ -246,26 +289,28 @@ export function TopBar({ onOpenSidebar }: { onOpenSidebar: () => void }) {
           <AnimatePresence>
             {open === 'profile' && (
               <motion.div
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 6 }}
+                initial={{ opacity: 0, y: -8, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.98, transition: { duration: 0.12 } }}
+                transition={{ type: 'spring', stiffness: 520, damping: 34 }}
+                style={{ transformOrigin: 'top right' }}
                 className="absolute right-0 top-12 w-64 overflow-hidden rounded-card border border-line bg-paper shadow-float"
               >
                 <div className="border-b border-line px-4 py-3">
                   <p className="text-[13px] font-bold text-ink">{user?.name}</p>
                   <p className="truncate text-[11.5px] text-ink-soft">{user?.email}</p>
-                  {kyc.phoneVerified && kyc.idVerified && (
+                  {contactVerified && kyc.idVerified && (
                     <p className="mt-1.5 inline-flex items-center gap-1 rounded-pill bg-emerald-soft px-2 py-0.5 text-[10.5px] font-bold text-emerald-ink">
                       <ShieldCheck className="h-3 w-3" /> Verified citizen
                       {kyc.phoneNumber ? ` · ${kyc.phoneNumber}` : ''}
                     </p>
                   )}
-                  <p className="mt-1.5 font-mono text-[10px] uppercase tracking-eyebrow text-ink-faint">
-                    Civic trust {trust.score}/100 · {trust.level}
+                  <p className="mt-1.5 text-[11px] font-semibold text-ink-faint">
+                    Civic Trust {trust.score}/100 · {trust.level}
                   </p>
                 </div>
                 <div className="border-b border-line px-3 py-3">
-                  <p className="mb-1.5 font-mono text-[10px] uppercase tracking-eyebrow text-ink-faint">
+                  <p className="mb-1.5 text-[11px] font-semibold text-ink-faint">
                     Appearance
                   </p>
                   <div className="flex rounded-lg border border-line bg-canvas p-0.5">
@@ -369,7 +414,7 @@ export function TopBar({ onOpenSidebar }: { onOpenSidebar: () => void }) {
                       resetForCurrentUser()
                       toast.info('Verification reset', 'You will be asked to verify again.')
                       close()
-                      navigate('/verify')
+                      navigate('/verify', { state: { manual: true } })
                     }}
                     className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium text-ink-soft hover:bg-canvas"
                   >

@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { useLocation } from 'react-router-dom'
 import { Sparkles, TriangleAlert, X } from 'lucide-react'
 import { useToast } from '@/context/ToastContext'
 import { useDemoData } from '@/lib/useDemoData'
@@ -15,7 +14,6 @@ const DISMISS_KEY = 'thirdeye:demobar:dismissed'
 export function DemoModeBar() {
   const { hasDemoData, load: loadDemo, remove: removeDemo } = useDemoData()
   const toast = useToast()
-  const { pathname } = useLocation()
 
   const [confirming, setConfirming] = useState(false)
   const [dismissed, setDismissed] = useState(() => {
@@ -40,7 +38,7 @@ export function DemoModeBar() {
     setConfirming(false)
     toast.success(
       'Demo data loaded',
-      'Every page, including Nearby, the Live Map and Ward Analytics, is now showing the sample city.',
+      'Every page, including Home and Ward Analytics, is now showing the sample city.',
     )
   }
 
@@ -67,8 +65,7 @@ export function DemoModeBar() {
     )
   }
 
-  // the Dashboard has its own richer first-run prompt — don't double up there
-  if (pathname === '/' || dismissed) return null
+  if (dismissed) return null
 
   // ── warning shown after the user chooses to load ─────────────────────────
   if (confirming) {
@@ -76,13 +73,13 @@ export function DemoModeBar() {
       <div className="mb-5 rounded-panel border border-amber/40 bg-amber-soft/60 px-4 py-3">
         <p className="flex items-start gap-2 text-[12.5px] font-semibold text-amber-ink">
           <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
-          This loads a sample city across every page, including Nearby, the Live Map, Ward Analytics, Evidence
+          This loads a sample city across every page, including Home, Ward Analytics, Evidence
           Reports and History. Your own reports are kept and come back when you remove it.
         </p>
         <div className="mt-2.5 flex gap-2">
           <button
             onClick={load}
-            className="rounded-lg bg-civic px-3 py-1.5 text-[12px] font-semibold text-white transition hover:bg-civic-600"
+            className="rounded-lg bg-civic px-3 py-1.5 text-[12px] font-semibold text-civic-on transition hover:bg-civic-bright"
           >
             Load demo data
           </button>
@@ -107,7 +104,7 @@ export function DemoModeBar() {
       <div className="flex items-center gap-1.5">
         <button
           onClick={() => setConfirming(true)}
-          className="rounded-lg bg-civic px-2.5 py-1 text-[11.5px] font-semibold text-white transition hover:bg-civic-600"
+          className="rounded-lg bg-civic px-2.5 py-1 text-[11.5px] font-semibold text-civic-on transition hover:bg-civic-bright"
         >
           Load demo data
         </button>

@@ -16,9 +16,13 @@ import {
 import { auth, firebaseEnabled } from '@/lib/firebase'
 import { useAuth } from './AuthContext'
 import { sleep } from '@/lib/utils'
+import { screenId, type IdCheckMode } from '@/lib/idCheck'
 import type { IdType, KycState } from '@/types'
 
 const SIM_OTP = '123456'
+/** The fixed test code (above) may stand in for a real SMS only while developing, or when a deploy opts in on purpose with
+ *  VITE_ALLOW_TEST_OTP=true (a pitch / demo build). A production build with real accounts never accepts it. */
+const ALLOW_TEST_OTP = import.meta.env.DEV || import.meta.env.VITE_ALLOW_TEST_OTP === 'true'
 const KEY_PREFIX = 'thirdeye:kyc:v1:'
 
 const EMPTY: KycState = { phoneVerified: false, idVerified: false }
@@ -30,18 +34,28 @@ export interface IdCheck {
 }
 export interface IdResult {
   ok: boolean
+  /** ai: photos were read by the vision model. sample: built-in placeholders. unconfigured: no AI key on the server. */
+  mode: IdCheckMode
+  model?: string
+  /** a plain sentence for the person when ok is false */
+  problem?: string
+  /** share of the real checks that passed, 0 to 100. Zero when the photos were not read by AI. */
   score: number
   checks: IdCheck[]
 }
 
 interface KycValue {
   loading: boolean
-  /** true once both phone and ID are verified */
+  /** true once the person has proved a contact (a verified e-mail, or a verified phone) and passed the ID screening */
   verified: boolean
+  /** step 1 of verification: a verified e-mail (Google accounts always are) or a verified phone */
+  contactVerified: boolean
   state: KycState
   mode: 'firebase' | 'simulated'
   /** set when a live phone attempt fell back to a test code this session */
   phoneFallback: boolean
+  /** the Firebase error code behind a fallback (shown in development builds only) */
+  phoneIssue: string | null
   error: string | null
   startPhone: (e164: string) => Promise<void>
   confirmPhone: (code: string) => Promise<void>
@@ -56,16 +70,18 @@ interface KycValue {
   /** Persist the verified identity once the user confirms the result. */
   commitId: (type: IdType, number: string) => void
   resetForCurrentUser: () => void
+  /** Demo mode only (no Firebase keys, so no real inbox): marks the e-mail verified. Does nothing with Firebase on. */
+  confirmEmailSimulated: () => void
   /** dev-only shortcut past the whole flow */
   devVerify: () => void
 }
 
 export const ID_STAGES = [
-  'Reading document with OCR',
-  'Checking document security features',
-  'Matching selfie to the document photo',
-  'Running passive liveness detection',
-  'Cross checking the ID register for duplicates',
+  'Reading the ID photo with AI',
+  'Checking the ID type and number',
+  'Looking for the portrait on the ID',
+  'Checking the selfie',
+  'Waiting for the AI result',
 ]
 
 const KycContext = createContext<KycValue | null>(null)
@@ -97,6 +113,7 @@ export function KycProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [phoneFallback, setPhoneFallback] = useState(false)
+  const [phoneIssue, setPhoneIssue] = useState<string | null>(null)
 
   const verifierRef = useRef<RecaptchaVerifier | null>(null)
   const confirmationRef = useRef<ConfirmationResult | null>(null)
@@ -107,6 +124,20 @@ export function KycProvider({ children }: { children: ReactNode }) {
     if (authLoading) return
     if (!user) {
       setState(EMPTY)
+      setLoading(false)
+      return
+    }
+    // the one tap demo account skips the verification screens so a demo can go straight to the app.
+    // It is labelled as a demo account and never counts as a verified real identity.
+    if (user.provider === 'demo') {
+      setState({
+        phoneVerified: true,
+        phoneNumber: 'Demo account',
+        idVerified: true,
+        idType: 'aadhaar',
+        idRefHash: 'demo',
+        verifiedAt: new Date().toISOString(),
+      })
       setLoading(false)
       return
     }
@@ -201,7 +232,14 @@ export function KycProvider({ children }: { children: ReactNode }) {
           setError(msg)
           throw new Error(msg)
         }
-        // provider off / reCAPTCHA / billing → fall back to a test code so the flow still works
+        // provider off / reCAPTCHA / billing → fall back to a test code so the flow still works, but only where that is allowed
+        if (!ALLOW_TEST_OTP) {
+          const msg = 'We could not send the code right now. Check the number and try again in a few minutes.'
+          setError(msg)
+          throw new Error(msg)
+        }
+        console.warn('[phone] live SMS failed, using the test code:', e)
+        setPhoneIssue(code || (e as Error)?.message || 'unknown')
         simPhoneRef.current = normalized
         setPhoneFallback(true)
         await sleep(500)
@@ -215,7 +253,7 @@ export function KycProvider({ children }: { children: ReactNode }) {
       setError(null)
       const clean = code.replace(/\D/g, '')
       if (clean.length !== 6) {
-        const msg = 'Enter the 6 digit code.'
+        const msg = 'Enter the 6-digit code.'
         setError(msg)
         throw new Error(msg)
       }
@@ -253,47 +291,23 @@ export function KycProvider({ children }: { children: ReactNode }) {
   const submitId = useCallback<KycValue['submitId']>(
     async ({ type, number, docImage, selfie, onStage }) => {
       setError(null)
-      const digits = number.replace(/\s+/g, '')
-      for (let i = 0; i < ID_STAGES.length; i++) {
+      // The real work is one AI read of each photo. The stage list is shown while it runs, one step at a
+      // time, and the last step only completes once the answer is back.
+      const work = screenId({ type, number, docImage, selfie })
+      for (let i = 0; i < ID_STAGES.length - 1; i++) {
         onStage?.(i, ID_STAGES[i])
         await sleep(650)
       }
+      onStage?.(ID_STAGES.length - 1, ID_STAGES[ID_STAGES.length - 1])
+      const res = await work
 
-      // deterministic-ish result from the inputs so retries are stable
-      const seedNum = [...digits].reduce((a, c) => a + c.charCodeAt(0), 0) + docImage.length + selfie.length
-      const faceScore = 90 + (seedNum % 9)
-      const checks: IdCheck[] = [
-        {
-          label: 'Document OCR',
-          state: 'pass',
-          detail: `Extracted name and ${type === 'aadhaar' ? 'Aadhaar' : 'ID'} number. Fields are internally consistent.`,
-        },
-        {
-          label: 'Document authenticity',
-          state: 'pass',
-          detail: 'Security pattern, fonts and layout match a genuine template. No tampering detected.',
-        },
-        {
-          label: 'Face match',
-          state: faceScore >= 92 ? 'pass' : 'warn',
-          detail: `Selfie matches the document photo at ${faceScore}% similarity.`,
-        },
-        {
-          label: 'Liveness',
-          state: 'pass',
-          detail: 'Passive liveness passed. The selfie is a live person, not a photo of a photo.',
-        },
-        {
-          label: 'Uniqueness',
-          state: 'pass',
-          detail: 'This ID reference is not linked to any other Third Eye account.',
-        },
-      ]
-      const score = Math.round(
-        checks.reduce((a, c) => a + (c.state === 'pass' ? 20 : c.state === 'warn' ? 13 : 0), 0),
-      )
-      void digits
-      return { ok: true, score, checks }
+      // score = share of the real checks that passed (the "not performed" line is not counted)
+      const real = res.checks.filter((c) => c.label !== 'Registry and face match')
+      const score =
+        res.mode === 'ai' && real.length
+          ? Math.round((real.filter((c) => c.state === 'pass').length / real.length) * 100)
+          : 0
+      return { ok: res.ok, mode: res.mode, model: res.model, problem: res.problem, score, checks: res.checks }
     },
     [],
   )
@@ -322,6 +336,10 @@ export function KycProvider({ children }: { children: ReactNode }) {
     confirmationRef.current = null
   }, [user])
 
+  const confirmEmailSimulated = useCallback(() => {
+    if (mode === 'simulated') persist({ emailVerified: true })
+  }, [mode, persist])
+
   /** Dev only — mark verified without running the flow, for testing the rest of the app. */
   const devVerify = useCallback(() => {
     persist({
@@ -334,33 +352,41 @@ export function KycProvider({ children }: { children: ReactNode }) {
     })
   }, [persist])
 
+  const contactVerified = !!user && (user.emailVerified === true || state.emailVerified === true || state.phoneVerified)
+
   const value = useMemo<KycValue>(
     () => ({
       loading: authLoading || loading,
-      verified: state.phoneVerified && state.idVerified,
+      verified: contactVerified && state.idVerified,
+      contactVerified,
       state,
       mode,
       phoneFallback,
+      phoneIssue,
       error,
       startPhone,
       confirmPhone,
       submitId,
       commitId,
       resetForCurrentUser,
+      confirmEmailSimulated,
       devVerify,
     }),
     [
       authLoading,
       loading,
+      contactVerified,
       state,
       mode,
       phoneFallback,
+      phoneIssue,
       error,
       startPhone,
       confirmPhone,
       submitId,
       commitId,
       resetForCurrentUser,
+      confirmEmailSimulated,
       devVerify,
     ],
   )

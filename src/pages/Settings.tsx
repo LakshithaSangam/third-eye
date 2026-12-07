@@ -3,7 +3,12 @@ import { useNavigate } from 'react-router-dom'
 import {
   BarChart3,
   BellRing,
+  Database,
+  Palette,
+  UserCog,
   Camera,
+  Check,
+  Layers,
   Monitor,
   Moon,
   RotateCcw,
@@ -15,7 +20,9 @@ import {
   TriangleAlert,
 } from 'lucide-react'
 import { useTheme, type ThemePref } from '@/context/ThemeContext'
-import { useProximity } from '@/context/ProximityContext'
+import { MAP_STYLES, useMapStylePref } from '@/lib/mapStyle'
+import { MapStyleSwatch } from '@/components/ui/MapStyleSwatch'
+import { ALERT_DISTANCES_M, useProximity } from '@/context/ProximityContext'
 import { useLocality } from '@/context/LocationContext'
 import { useKyc } from '@/context/KycContext'
 import { useStore } from '@/data/store'
@@ -70,12 +77,12 @@ function Row({
   return (
     <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex items-start gap-3">
-        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-canvas text-ink-soft">
+        <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-civic/10 text-civic-600 ring-1 ring-inset ring-civic/15">
           {icon}
         </span>
         <div className="max-w-md">
-          <p className="text-[13px] font-bold text-ink">{title}</p>
-          <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">{desc}</p>
+          <p className="text-[14px] font-semibold text-ink">{title}</p>
+          <p className="mt-0.5 text-[12.5px] leading-relaxed text-ink-soft">{desc}</p>
         </div>
       </div>
       <div className="shrink-0">{control}</div>
@@ -93,6 +100,7 @@ export default function Settings() {
   const navigate = useNavigate()
   const toast = useToast()
   const { pref: themePref, setPref: setThemePref } = useTheme()
+  const [mapStyle, setMapStyle] = useMapStylePref()
   const { enabled: alertsOn, setEnabled: setAlertsOn, alertRadiusM, setAlertRadius } = useProximity()
   const {
     officerView,
@@ -114,25 +122,26 @@ export default function Settings() {
   return (
     <div className="space-y-6">
       <PageHeader
+        kicker="Preferences"
         title="Settings"
         description="Turn features on or off. Everything here is stored on this device only."
       />
 
       {/* Appearance */}
       <Card>
-        <CardHeader title="Appearance" />
+        <CardHeader title="Appearance" subtitle="Theme and the default map style" icon={<Palette className="h-[18px] w-[18px]" />} />
         <Row
           icon={<Sun className="h-4 w-4" />}
           title="Theme"
           desc="Follow the system setting, or lock the app to light or dark."
           control={
-            <div className="flex rounded-lg border border-line bg-canvas p-0.5">
+            <div className="flex rounded-full border border-line bg-ink/[0.04] p-1">
               {THEME_OPTS.map((opt) => (
                 <button
                   key={opt.value}
                   onClick={() => setThemePref(opt.value)}
                   className={cn(
-                    'flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11.5px] font-semibold transition',
+                    'flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold transition',
                     themePref === opt.value
                       ? 'bg-paper text-civic shadow-hair'
                       : 'text-ink-faint hover:text-ink-soft',
@@ -145,16 +154,57 @@ export default function Settings() {
             </div>
           }
         />
+        <div className="border-t border-line p-5">
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-civic/10 text-civic-600 ring-1 ring-inset ring-civic/15">
+              <Layers className="h-4 w-4" />
+            </span>
+            <div className="max-w-md">
+              <p className="text-[13px] font-bold text-ink">Map style</p>
+              <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">
+                Choose how the map looks. Automatic follows the theme above.
+              </p>
+            </div>
+          </div>
+          <div role="radiogroup" aria-label="Map style" className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            {MAP_STYLES.map((opt) => {
+              const on = mapStyle === opt.value
+              return (
+                <button
+                  key={opt.value}
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setMapStyle(opt.value)}
+                  className={cn(
+                    'group overflow-hidden rounded-xl border text-left transition',
+                    on ? 'border-civic ring-2 ring-civic/30' : 'border-line hover:border-ink-faint',
+                  )}
+                >
+                  <div className="aspect-[5/3] w-full overflow-hidden bg-canvas">
+                    <MapStyleSwatch look={opt.value} />
+                  </div>
+                  <div className="p-2.5">
+                    <p className={cn('flex items-center gap-1 text-[12px] font-bold', on ? 'text-civic' : 'text-ink')}>
+                      {on && <Check className="h-3.5 w-3.5" strokeWidth={2.5} />}
+                      {opt.label}
+                    </p>
+                    <p className="mt-0.5 text-[11px] leading-snug text-ink-soft">{opt.desc}</p>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+        </div>
       </Card>
 
       {/* Community and alerts */}
       <Card>
-        <CardHeader title="Community and alerts" />
+        <CardHeader title="Community and alerts" subtitle="Nearby warnings and how far they reach" icon={<BellRing className="h-[18px] w-[18px]" />} />
         <div className="divide-y divide-line">
           <Row
             icon={<BellRing className="h-4 w-4" />}
             title="Nearby alerts"
-            desc="Get a banner when you pass an unresolved report you are subscribed to. The Nearby page controls which categories."
+            desc="Get a banner when you pass an unresolved report you are subscribed to. The alerts panel on the home screen controls what you are alerted about."
             control={
               <Toggle
                 on={alertsOn}
@@ -177,16 +227,16 @@ export default function Settings() {
             desc="How close you need to be to a report before it prompts you."
             control={
               <div className="inline-flex rounded-lg border border-line bg-paper p-0.5">
-                {[100, 150, 200].map((r) => (
+                {ALERT_DISTANCES_M.map((r) => (
                   <button
                     key={r}
                     onClick={() => setAlertRadius(r)}
                     className={cn(
                       'rounded-md px-2.5 py-1 font-mono text-[11px] font-bold transition',
-                      alertRadiusM === r ? 'bg-civic text-white' : 'text-ink-soft hover:text-navy',
+                      alertRadiusM === r ? 'bg-civic text-civic-on' : 'text-ink-soft hover:text-navy',
                     )}
                   >
-                    {r} m
+                    {r >= 1000 ? `${r / 1000} km` : `${r} m`}
                   </button>
                 ))}
               </div>
@@ -199,6 +249,7 @@ export default function Settings() {
       <Card>
         <CardHeader
           title="Municipal view"
+          icon={<UserCog className="h-[18px] w-[18px]" />}
           subtitle="Officer and mayor's office tools. Off for a normal citizen account."
         />
         <div className="divide-y divide-line">
@@ -237,7 +288,7 @@ export default function Settings() {
           <Row
             icon={<ScanEye className="h-4 w-4" />}
             title="Detection confidence threshold"
-            desc="Stage 1 only reports a civic issue when its detection confidence clears this. Below it, the result is 'No civic issue detected' rather than an uncertain guess. Higher is stricter."
+            desc="Stage 1 only reports a civic issue when its detection confidence clears this. Below it, the result is “No civic issue detected” rather than an uncertain guess. Higher is stricter."
             control={
               <div className="flex items-center gap-2">
                 <span className="font-mono text-[13px] font-bold text-civic-600">
@@ -283,7 +334,7 @@ export default function Settings() {
 
       {/* Demo data */}
       <Card>
-        <CardHeader title="Demo data" />
+        <CardHeader title="Demo data" subtitle="A sample city to explore the app" icon={<Sparkles className="h-[18px] w-[18px]" />} />
         {confirmDemo && !hasDemoData ? (
           <div className="m-5 rounded-panel border border-amber/40 bg-amber-soft/60 px-4 py-3">
             <p className="flex items-start gap-2 text-[12.5px] font-semibold text-amber-ink">
@@ -340,7 +391,7 @@ export default function Settings() {
 
       {/* Data and account */}
       <Card>
-        <CardHeader title="Data and account" />
+        <CardHeader title="Data and account" subtitle="Privacy, verification and resetting this device" icon={<Database className="h-[18px] w-[18px]" />} />
         <div className="divide-y divide-line">
           <Row
             icon={<ShieldCheck className="h-4 w-4" />}
@@ -353,7 +404,7 @@ export default function Settings() {
                 onClick={() => {
                   resetForCurrentUser()
                   toast.info('Verification reset', 'You will be asked to verify again.')
-                  navigate('/verify')
+                  navigate('/verify', { state: { manual: true } })
                 }}
               >
                 Reset

@@ -29,6 +29,9 @@ import { reportId as makeReportId, trafficId as makeTrafficId, shortId } from '@
 import { enrichLocation } from '@/lib/localities'
 import { buildDemoData, isDemoId } from '@/lib/demoData'
 import { seedEvidence, seedReports, seedTraffic } from './seed'
+import { useAuth } from '@/context/AuthContext'
+import { useToast } from '@/context/ToastContext'
+import { useCloudSync } from './cloudSync'
 
 const KEY = 'thirdeye:data:v5'
 const USER_KEY = 'thirdeye:user'
@@ -186,6 +189,7 @@ interface StoreValue {
     objectModel?: string
     citizenReported?: boolean
     reportedViolations?: TrafficAnalysis['reportedViolations']
+    aiRead?: TrafficAnalysis['aiRead']
     note?: string
     reporter?: TrafficAnalysis['reporter']
   }) => TrafficAnalysis
@@ -204,6 +208,15 @@ const StoreContext = createContext<StoreValue | null>(null)
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<Persisted>(() => load())
   const [ready, setReady] = useState(false)
+  const { user } = useAuth()
+  const toast = useToast()
+  // signed-in accounts use the shared database when the deploy turns it on; the demo account and local mode stay on this device
+  const cloud = useCloudSync({
+    uid: user && user.provider !== 'demo' ? user.uid : null,
+    state,
+    setState,
+    onError: (t, m) => toast.error(t, m),
+  })
 
   useEffect(() => {
     const t = setTimeout(() => setReady(true), 620)
@@ -211,17 +224,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
+    if (cloud.active) return // the database is the source of truth; photos must not fill up this browser's storage
     try {
       localStorage.setItem(KEY, JSON.stringify(state))
     } catch {
       /* quota — ignore for demo */
     }
-  }, [state])
+  }, [state, cloud.active])
 
   // live-refresh the community feed when another tab files or updates a report
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
-      if (e.key !== KEY || !e.newValue) return
+      if (cloud.active || e.key !== KEY || !e.newValue) return
       try {
         setState(stripSeedData(JSON.parse(e.newValue) as Persisted))
       } catch {
@@ -230,7 +244,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
-  }, [])
+  }, [cloud.active])
 
   const patchReport = useCallback(
     (id: string, fn: (r: Report) => Report) => {
@@ -244,7 +258,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<StoreValue>(() => {
     return {
-      ready,
+      ready: ready && (!cloud.active || cloud.loaded),
       reports: state.reports,
       traffic: state.traffic,
       evidence: state.evidence,
@@ -520,6 +534,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           objectModel: input.objectModel,
           citizenReported: input.citizenReported,
           reportedViolations: input.reportedViolations,
+          aiRead: input.aiRead,
           note: input.note,
           reporter: input.reporter,
         }
@@ -579,7 +594,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       hasDemoData: state.reports.some((r) => isDemoId(r.id)) || state.traffic.some((t) => isDemoId(t.id)),
     }
-  }, [state, ready, patchReport])
+  }, [state, ready, patchReport, cloud.active, cloud.loaded])
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }
@@ -589,7 +604,7 @@ function defaultNote(status: IssueStatus): string {
     case 'under_review':
       return 'Assigned to ward engineering desk for assessment.'
     case 'awaiting_verification':
-      return 'Remediation logged by the field crew. Awaiting after image verification.'
+      return 'Remediation logged by the field crew. Awaiting after-image verification.'
     case 'resolved':
       return 'Case marked resolved.'
     default:

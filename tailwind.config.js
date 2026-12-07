@@ -19,8 +19,8 @@ export default {
           600: withVar('--c-navy-600'),
           700: withVar('--c-navy'),
           // media bezels / overlays — kept dark in BOTH themes on purpose
-          800: '#14295A',
-          900: '#0C1B3F',
+          800: '#0F211A',
+          900: '#08140F',
         },
         // Single accent — deep "signal" petrol teal (wayfinding / utilities, not SaaS blue)
         civic: {
@@ -30,6 +30,7 @@ export default {
           500: withVar('--c-civic'),
           600: withVar('--c-civic-600'),
           bright: withVar('--c-civic-bright'),
+        on: withVar('--c-on-civic'),
         },
         // Semantic states — institutional, slightly muted. `ink` = readable text tint.
         emerald: { DEFAULT: withVar('--c-emerald'), soft: withVar('--c-emerald-soft'), ink: withVar('--c-emerald-ink') },
@@ -44,30 +45,35 @@ export default {
           faint: withVar('--c-ink-faint'),
         },
         line: withVar('--c-line'),
+        // a quiet second accent for gradients and glows
+        accent: withVar('--c-violet'),
         grid: 'rgb(var(--c-grid) / 0.06)',
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
-        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
+        // numbers and IDs use Inter's tabular figures, not a typewriter face
+        mono: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
       },
       letterSpacing: {
-        eyebrow: '0.16em',
+        eyebrow: '0.02em',
       },
       borderRadius: {
-        // tightened — depth comes from layering, not large radii
-        lg: '7px',
-        xl: '9px',
-        '2xl': '12px',
-        card: '10px',
-        panel: '10px',
+        // soft, friendly corners: easy on the eye and clear to tap
+        lg: '10px',
+        xl: '14px',
+        '2xl': '18px',
+        card: '16px',
+        panel: '16px',
         pill: '999px',
       },
       boxShadow: {
-        // layered, cool — a printed-panel feel
-        card: '0 1px 0 rgb(var(--c-shadow) / 0.04), 0 1px 2px rgb(var(--c-shadow) / 0.05), 0 14px 30px -18px rgb(var(--c-shadow) / 0.20)',
-        panel:
-          '0 1px 0 rgb(var(--c-shadow) / 0.05), 0 2px 6px rgb(var(--c-shadow) / 0.06), 0 26px 46px -26px rgb(var(--c-shadow) / 0.30)',
-        float: '0 18px 48px -14px rgb(var(--c-shadow) / 0.28)',
+        // soft and low: a hint of lift, never a heavy drop
+        card: '0 1px 2px rgb(var(--c-shadow) / 0.05), 0 8px 24px -12px rgb(var(--c-shadow) / 0.12)',
+        panel: '0 2px 4px rgb(var(--c-shadow) / 0.05), 0 18px 40px -18px rgb(var(--c-shadow) / 0.2)',
+        float: '0 14px 40px -12px rgb(var(--c-shadow) / 0.26)',
+        // the round buttons floating on the map
+        fab: '0 1px 2px rgb(var(--c-shadow) / 0.12), 0 6px 18px -4px rgb(var(--c-shadow) / 0.22)',
+        'fab-hover': '0 2px 4px rgb(var(--c-shadow) / 0.14), 0 12px 28px -6px rgb(var(--c-shadow) / 0.3)',
         hair: 'inset 0 0 0 1px rgb(var(--c-shadow) / 0.08)',
         inset: 'inset 0 0 0 1px rgb(var(--c-shadow) / 0.06)',
       },

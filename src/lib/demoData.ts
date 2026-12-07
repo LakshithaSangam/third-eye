@@ -81,6 +81,17 @@ function hotspot(jitterK: number): GeoPoint {
   })
 }
 
+/** The dark, isolated stretch in Zahirabad used for the sample "poorly lit" and "feels unsafe" warnings. */
+function darkSpot(jitterK: number): GeoPoint {
+  const base = localityById('zahirabad')
+  const a = jitterK * 2.399963
+  return enrichLocation({
+    lat: +(base.lat - 0.0045 + Math.cos(a) * 0.0006).toFixed(6),
+    lng: +(base.lng + 0.0055 + Math.sin(a) * 0.0006).toFixed(6),
+    accuracy: 11,
+  })
+}
+
 type AuthKind = 'exif' | 'ai' | 'web'
 
 const PASS = (label: string, metric: string, detail: string): AuthenticityCheck['signals'][number] => ({
@@ -123,9 +134,9 @@ function flaggedAuthenticity(kind: AuthKind = 'exif'): AuthenticityCheck {
       score: 31,
       aiProbability: 88,
       summary:
-        'Authenticity score 31/100 (below the 70 threshold). Likely AI generated or from the web, and possible image manipulation. Held in the Pending Authenticity Review queue.',
+        'Authenticity score 31/100 (below the 70 threshold). Likely AI-generated or from the web, and possible image manipulation. Held in the Pending Authenticity Review queue.',
       signals: [
-        { label: 'AI image detection', state: 'fail', metric: '88%', flag: 'Likely AI generated or from the web', detail: 'AI-content probability 88%. Over-smooth gradients and a near-zero noise floor are consistent with a diffusion-generated image.' },
+        { label: 'AI image detection', state: 'fail', metric: '88%', flag: 'Likely AI-generated or from the web', detail: 'AI-content probability 88%. Over-smooth gradients and a near-zero noise floor are consistent with a diffusion-generated image.' },
         PASS('Reverse image similarity', 'Δ19', 'No close match in the demo web-image index.'),
         PASS('Duplicate report detection', '0 matches', 'No matching evidence in existing reports.'),
         { label: 'GPS & location validation', state: 'warn', metric: 'no GPS tag', flag: undefined, detail: 'No GPS in the image metadata, so the capture point cannot be cross-checked.' },
@@ -262,6 +273,8 @@ type Seed = {
   k: number
   /** pin at the shared Zahirabad accident junction instead of a spread point */
   hot?: boolean
+  /** pin inside a small demo cluster of reports about one dark, isolated stretch */
+  dark?: boolean
   /** filed without a photo, held as an unverified citizen report */
   photoless?: boolean
   status: IssueStatus
@@ -280,7 +293,7 @@ const REPORT_SEEDS: Seed[] = [
   { n: 2, title: 'Garbage piling up on the footpath', category: 'garbage', loc: 'zahirabad', k: 2, status: 'under_review', severity: 'medium', ageH: 1 * D },
   { n: 3, title: 'Fallen tree blocking the bypass', category: 'public_safety', safetyKind: 'fallen_tree', loc: 'zahirabad', k: 3, status: 'submitted', severity: 'high', ageH: 6 },
   { n: 4, title: 'Streetlight dead for over a week', category: 'broken_streetlight', loc: 'zahirabad', k: 4, status: 'awaiting_verification', severity: 'medium', ageH: 5 * D, confirmations: 2 },
-  { n: 5, title: 'Water logging across the RTC junction', category: 'waterlogging', loc: 'zahirabad', k: 5, status: 'awaiting_verification', severity: 'high', ageH: 3 * D },
+  { n: 5, title: 'Waterlogging across the RTC junction', category: 'waterlogging', loc: 'zahirabad', k: 5, status: 'awaiting_verification', severity: 'high', ageH: 3 * D },
   { n: 6, title: 'Recurring accidents at the NH-161 crossing', category: 'public_safety', safetyKind: 'accident_zone', loc: 'zahirabad', k: 6, hot: true, status: 'under_review', severity: 'high', ageH: 30 },
   { n: 19, title: 'Two-wheeler skid on the NH-161 curve', category: 'public_safety', safetyKind: 'accident', loc: 'zahirabad', k: 9, hot: true, status: 'resolved', severity: 'high', ageH: 12 * D, resolvedVia: 'community', confirmations: 2 },
   { n: 20, title: 'Auto and car collision at the junction', category: 'public_safety', safetyKind: 'accident', loc: 'zahirabad', k: 11, hot: true, status: 'under_review', severity: 'high', ageH: 4 * D },
@@ -295,7 +308,7 @@ const REPORT_SEEDS: Seed[] = [
   { n: 12, title: 'Drain overflow floods the lane', category: 'waterlogging', loc: 'sangareddy', k: 4, status: 'resolved', severity: 'medium', ageH: 26 * D, resolvedVia: 'comparison' },
   { n: 13, title: 'Streetlight flickering all night', category: 'broken_streetlight', loc: 'sangareddy', k: 5, status: 'submitted', severity: 'low', ageH: 40 * D },
   { n: 14, title: 'Pothole reported from a forwarded photo', category: 'pothole', loc: 'sangareddy', k: 6, status: 'under_review', severity: 'high', ageH: 26 * D, flagged: true, authKind: 'web' },
-  { n: 26, title: 'Garbage pile with an AI generated look', category: 'garbage', loc: 'sangareddy', k: 8, status: 'under_review', severity: 'medium', ageH: 9, flagged: true, authKind: 'ai' },
+  { n: 26, title: 'Garbage pile with an AI-generated look', category: 'garbage', loc: 'sangareddy', k: 8, status: 'under_review', severity: 'medium', ageH: 9, flagged: true, authKind: 'ai' },
 
   // Sadasivpet + Patancheru, spread for the map and ward analytics
   { n: 15, title: 'Crowd congestion outside the temple', category: 'public_safety', safetyKind: 'crowd', loc: 'sadasivpet', k: 1, status: 'submitted', severity: 'medium', ageH: 10 },
@@ -309,6 +322,14 @@ const REPORT_SEEDS: Seed[] = [
   { n: 23, title: 'Smoke and fire near the timber yard', category: 'public_safety', safetyKind: 'fire', loc: 'zahirabad', k: 20, hot: true, photoless: true, status: 'submitted', severity: 'high', ageH: 1.5 },
   { n: 24, title: 'Fire at the timber yard, spreading', category: 'public_safety', safetyKind: 'fire', loc: 'zahirabad', k: 21, hot: true, photoless: true, status: 'submitted', severity: 'high', ageH: 1.2 },
   { n: 25, title: 'Timber yard fire, smoke over the road', category: 'public_safety', safetyKind: 'fire', loc: 'zahirabad', k: 22, hot: true, photoless: true, status: 'under_review', severity: 'high', ageH: 0.8 },
+
+  // One dark, isolated stretch. Two streetlight outages and three residents saying it feels unsafe,
+  // so the Nearby map has a "poorly lit" and a "feels unsafe" warning to show. Sample data only.
+  { n: 27, title: 'Lane behind the school is pitch dark at night', category: 'broken_streetlight', loc: 'zahirabad', k: 31, dark: true, status: 'submitted', severity: 'medium', ageH: 6 * D },
+  { n: 28, title: 'Two streetlights out along the back lane', category: 'broken_streetlight', loc: 'zahirabad', k: 32, dark: true, status: 'under_review', severity: 'medium', ageH: 4 * D },
+  { n: 29, title: 'Isolated stretch, feels unsafe to walk alone after dark', category: 'public_safety', safetyKind: 'unsafe_area', loc: 'zahirabad', k: 33, dark: true, photoless: true, status: 'submitted', severity: 'medium', ageH: 5 * D },
+  { n: 30, title: 'Residents avoid this lane after sunset', category: 'public_safety', safetyKind: 'unsafe_area', loc: 'zahirabad', k: 34, dark: true, photoless: true, status: 'submitted', severity: 'medium', ageH: 3 * D },
+  { n: 31, title: 'No one around here after dark, feels unsafe', category: 'public_safety', safetyKind: 'unsafe_area', loc: 'zahirabad', k: 35, dark: true, photoless: true, status: 'under_review', severity: 'medium', ageH: 2 * D },
 ]
 
 function buildReport(s: Seed, me?: { name: string; email: string }): Report {
@@ -327,7 +348,7 @@ function buildReport(s: Seed, me?: { name: string; email: string }): Report {
       severity: s.severity,
       createdAt: ago(s.ageH),
       updatedAt: ago(s.ageH),
-      location: s.hot ? hotspot(s.k) : spot(s.loc, s.k),
+      location: s.hot ? hotspot(s.k) : s.dark ? darkSpot(s.k) : spot(s.loc, s.k),
       beforeImage: '',
       unverified: true,
       timeline: [
@@ -376,7 +397,7 @@ function buildReport(s: Seed, me?: { name: string; email: string }): Report {
     severity: s.severity,
     createdAt: ago(s.ageH),
     updatedAt: ago(Math.max(1, s.ageH - (isResolved ? 40 : s.status === 'submitted' ? 0 : 4))),
-    location: s.hot ? hotspot(s.k) : spot(s.loc, s.k),
+    location: s.hot ? hotspot(s.k) : s.dark ? darkSpot(s.k) : spot(s.loc, s.k),
     beforeImage: civicScene({ seed, category: s.category, condition: 'issue' }),
     afterImage: s.resolvedVia === 'comparison' ? civicScene({ seed: `${seed}:after`, category: s.category, condition: 'resolved' }) : undefined,
     imageSource: imgSource,

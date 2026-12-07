@@ -32,9 +32,10 @@ function systemPref(): Resolved {
 }
 
 function readStored(): ThemePref {
-  if (typeof window === 'undefined') return 'system'
+  // new visitors get the dark theme; anyone who has picked one keeps their choice
+  if (typeof window === 'undefined') return 'dark'
   const v = window.localStorage.getItem(STORAGE_KEY)
-  return v === 'light' || v === 'dark' || v === 'system' ? v : 'system'
+  return v === 'light' || v === 'dark' || v === 'system' ? v : 'dark'
 }
 
 /** Applied to <html> so Tailwind's `:root[data-theme="dark"]` selector engages. */

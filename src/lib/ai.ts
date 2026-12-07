@@ -26,11 +26,15 @@ import { estimateRegions } from './imageRegions'
 import { imageStats, nearestHash, perceptualHash, regularityScore, WEB_IMAGE_INDEX } from './imageForensics'
 import { detectRoadUsers, MOTOR_CLASS, nearestUser, roadUserToBox } from './vehicleDetect'
 import { clamp, seededRandom, shortId, sleep } from './utils'
+import type { AiScene } from './aiDetect'
+import { findingRuleText, type AiTrafficFinding } from './trafficAi'
+import { PHOTO_KIND_LABEL, readForensicCues } from './forensicAi'
+import { readExif } from './exif'
 
 export const DETECTION_MODEL = 'ThirdEye Vision 2.4 · civic defect model'
 export const VERIFY_MODEL = 'ThirdEye Verify 1.8 · scene delta'
 export const AUTHENTICITY_MODEL = 'ThirdEye Authenticity Engine 1.2'
-export const TRAFFIC_MODEL = 'ThirdEye Traffic 3.1 · multi object tracking with OCR'
+export const TRAFFIC_MODEL = 'ThirdEye Traffic 3.1 · multi-object tracking with OCR'
 
 export interface Stage {
   label: string
@@ -223,52 +227,95 @@ export async function checkAuthenticity(ctx: AuthenticityContext): Promise<Authe
   // attest that this device took the photo. Camera captures and the bundled
   // samples are trusted. (`noCaptureMeta` is the reason uploads sit below the
   // threshold by default; demo mode relaxes it, the in-app camera clears it.)
-  const noCaptureMeta = source === 'upload'
-  const hasExifGps = !noCaptureMeta
-  const gpsOffset = trusted ? Math.round(4 + rng() * 14) : 0
-  const staleDays = 0
-  const hasDeviceMeta = !noCaptureMeta
+  // Now read for real. A shot taken in the app, or a bundled sample, is trusted outright. An
+  // uploaded file is checked for the camera data actually inside it: make and model, the time
+  // it was taken, the editing software, and the GPS fix.
+  const exif = source === 'upload' && imageData ? await readExif(imageData) : null
+  /** nothing readable: a stripped JPEG, a screenshot, a PNG, a chat forward. Not the same as "fake". */
+  const noCaptureMeta = source === 'upload' && !(exif && exif.present)
+  const hasExifGps = source === 'upload' ? !!exif?.gps : true
+  /** how far the photo's own GPS fix is from where the report is being filed, in metres */
+  const gpsOffset =
+    source === 'upload' && exif?.gps && location ? Math.round(distanceKm(location, exif.gps) * 1000) : 0
+  const staleDays = exif?.takenAt ? Math.max(0, (Date.now() - exif.takenAt.getTime()) / 86400000) : 0
+  const device = exif ? [exif.make, exif.model].filter(Boolean).join(' ') : ''
+  const editedBy =
+    exif?.software && /photoshop|lightroom|gimp|canva|snapseed|picsart|pixlr|affinity|paint\.net/i.test(exif.software)
+      ? exif.software
+      : undefined
+  const aiTool =
+    exif?.software && /midjourney|stable ?diffusion|dall.?e|firefly|openai|chatgpt|gemini|imagen|flux|leonardo/i.test(exif.software)
+      ? exif.software
+      : undefined
+
+  /* An independent AI read of the photo's visual cues. It was started in the
+     background when the photo was added, runs on its own prompt, and never sees or
+     changes the civic issue result. Null when unavailable, and then the on-device
+     checks below carry on alone. Bundled samples and in-app camera shots are trusted. */
+  const cues = source === 'upload' && imageData ? await readForensicCues(imageData) : null
 
   /* 1 — AI image detection ------------------------------------------------ */
-  let aiProbability: number
+  let aiPixelStats: number
   if (source === 'sample') {
-    aiProbability = Math.round(2 + rng() * 4)
+    aiPixelStats = Math.round(2 + rng() * 4)
   } else if (stats) {
     const cleanliness =
       (1 - stats.noise) * 0.5 + stats.flatArea * 0.32 + (1 - stats.edgeDensity) * 0.18
     let p = clamp((cleanliness - 0.46) * 200, 0, 96)
     if (source === 'camera') p *= 0.4
-    aiProbability = Math.round(clamp(p + (rng() - 0.5) * 8, 1, 98))
+    aiPixelStats = Math.round(clamp(p + (rng() - 0.5) * 8, 1, 98))
   } else {
-    aiProbability = source === 'camera' ? Math.round(3 + rng() * 8) : Math.round(6 + rng() * 30)
+    aiPixelStats = source === 'camera' ? Math.round(3 + rng() * 8) : Math.round(6 + rng() * 30)
   }
-  const aiState: SignalState = aiProbability >= 60 ? 'fail' : aiProbability >= 35 ? 'warn' : 'pass'
+  // The pixel statistics are a crude guess, so the model's read of what is visible counts for more.
+  const aiGeneratedPct = cues
+    ? Math.round(clamp(cues.aiGeneratedPct * 0.7 + aiPixelStats * 0.3, 1, 98))
+    : aiPixelStats
+  const aiState: SignalState = aiGeneratedPct >= 60 ? 'fail' : aiGeneratedPct >= 35 ? 'warn' : 'pass'
   signals.push({
     label: 'AI image detection',
     state: aiState,
-    metric: `${aiProbability}%`,
-    flag: aiState === 'pass' ? undefined : 'Likely AI generated or from the web',
-    detail:
-      aiState === 'pass'
-        ? `AI-content probability ${aiProbability}%. Sensor noise and micro-texture read as a genuine camera photo.`
-        : `AI-content probability ${aiProbability}%. Over-smooth gradients and a low noise floor are consistent with an AI-generated or web-sourced image.`,
+    metric: `${aiGeneratedPct}%`,
+    flag: aiState === 'pass' ? undefined : 'Likely AI-generated',
+    detail: cues
+      ? `Estimated ${aiGeneratedPct}% likely to be AI-generated. ${
+          cues.aiCues.length ? cues.aiCues.join('. ') + '.' : ''
+        } This blends an AI read of what is visible (${cues.aiGeneratedPct}%) with a pixel noise check (${aiPixelStats}%).`
+      : aiState === 'pass'
+        ? `Estimated ${aiGeneratedPct}% likely to be AI-generated, from a pixel noise check only. Sensor noise and micro-texture read as a genuine camera photo.`
+        : `Estimated ${aiGeneratedPct}% likely to be AI-generated, from a pixel noise check only. Over-smooth gradients and a low noise floor are consistent with an AI-generated image.`,
   })
 
-  /* 2 — reverse image similarity (demo web index) --------------------- */
+  /* 2 — reverse image similarity: a built-in image list plus the model's read ---- */
   const web = nearestHash(phash, WEB_IMAGE_INDEX)
+  const webIndexMatch = web ? (web.distance <= 8 ? 95 : web.distance <= 12 ? 70 : 0) : 0
+  const webReusePct = source === 'upload' ? Math.max(webIndexMatch, cues?.webSourcedPct ?? 0) : webIndexMatch
+  const webByPct: SignalState = webReusePct >= 60 ? 'fail' : webReusePct >= 35 ? 'warn' : 'pass'
   const webState: SignalState =
-    web && web.distance <= 8 ? 'fail' : (web && web.distance <= 12) || noCaptureMeta ? 'warn' : 'pass'
+    webByPct === 'fail' || (web && web.distance <= 8)
+      ? 'fail'
+      : webByPct === 'warn' || (web && web.distance <= 12)
+        ? 'warn'
+        : 'pass'
   signals.push({
     label: 'Reverse image similarity',
     state: webState,
-    metric: web ? `Δ${web.distance}` : noCaptureMeta ? 'unverified' : 'n/a',
+    metric: source === 'upload' ? `${webReusePct}%` : web ? `Δ${web.distance}` : 'n/a',
     flag: webState === 'pass' ? undefined : 'Possibly from the web',
-    detail:
+    detail: [
+      `Estimated ${webReusePct}% likely to have been taken from the web or another source instead of the scene.`,
       web && web.distance <= 12
-        ? `Closely matches a known web image (${web!.ref}). The photo may be from the internet rather than the scene.`
-        : noCaptureMeta
-          ? 'This upload carries no camera metadata (no GPS, no capture time, no device model), which is typical of an image saved from the web or forwarded through a messaging app. A reverse-image lookup service would confirm the original source.'
-          : 'No close match in the demo web-image index. In production this queries a reverse-image lookup service.',
+        ? `Closely matches a known web image (${web.ref}).`
+        : 'No close match in the built-in web-image list.',
+      cues
+        ? `${PHOTO_KIND_LABEL[cues.photoKind]}. ${cues.webCues.length ? cues.webCues.join('. ') + '.' : ''}`
+        : source === 'upload'
+          ? 'No AI read of visual cues was available, so this is a limited check.'
+          : '',
+      'This does not search the internet. A real reverse-image service would confirm the original source.',
+    ]
+      .filter(Boolean)
+      .join(' '),
   })
 
   /* 3 — duplicate report detection --------------------------------- */
@@ -301,74 +348,136 @@ export async function checkAuthenticity(ctx: AuthenticityContext): Promise<Authe
   })
 
   /* 4 — GPS & location validation --------------------------------- */
-  const gpsState: SignalState = !hasExifGps
-    ? 'warn'
-    : gpsOffset > 150
-      ? 'fail'
-      : gpsOffset > 60
-        ? 'warn'
-        : 'pass'
+  const noReportLoc = source === 'upload' && !!exif?.gps && !location
+  const gpsState: SignalState = trusted
+    ? 'pass'
+    : !hasExifGps || noReportLoc
+      ? 'warn'
+      : gpsOffset > 1000
+        ? 'fail'
+        : gpsOffset > 150
+          ? 'warn'
+          : 'pass'
   signals.push({
     label: 'GPS & location validation',
     state: gpsState,
-    metric: hasExifGps ? `~${gpsOffset} m` : 'no GPS tag',
+    metric: trusted ? 'taken in app' : hasExifGps ? (noReportLoc ? 'no spot to compare' : `${gpsOffset} m`) : 'no GPS tag',
     flag:
       gpsState === 'fail'
         ? 'Location mismatch'
-        : gpsState === 'warn' && hasExifGps
+        : gpsState === 'warn' && hasExifGps && !noReportLoc
           ? 'Location drift'
           : undefined,
-    detail: !hasExifGps
-      ? 'No GPS in the image metadata, so the capture point cannot be cross-checked against the reported location.'
-      : gpsState === 'pass'
-        ? `Embedded GPS is ~${gpsOffset} m from the reported location, which is consistent.`
-        : `Embedded GPS is ~${gpsOffset} m from the reported location. The photo may have been taken elsewhere.`,
+    detail: trusted
+      ? source === 'camera'
+        ? 'Taken with the in-app camera, so the location was recorded by this phone at the moment of capture.'
+        : 'Bundled sample scene, so there is no real capture location to check.'
+      : !hasExifGps
+        ? exif?.present
+          ? 'The photo has camera data but no GPS in it. Many phones leave location out unless it is switched on for the camera, so the capture point cannot be cross-checked.'
+          : 'No GPS in the file, so the capture point cannot be cross-checked against the reported location.'
+        : noReportLoc
+          ? 'The photo carries a GPS fix, but the app has no location for this report to compare it with.'
+          : gpsState === 'pass'
+            ? `The photo's own GPS fix is ${gpsOffset} m from the reported location, which is consistent.`
+            : gpsState === 'warn'
+              ? `The photo's own GPS fix is ${gpsOffset} m from the reported location. It may have been taken a little way off, or filed from somewhere else.`
+              : `The photo's own GPS fix is ${(gpsOffset / 1000).toFixed(1)} km from the reported location. It was probably taken somewhere else.`,
   })
 
   /* 5 — landmark verification ---------------------------------- */
-  const landmarkOk = trusted || (hasExifGps && gpsOffset < 120 && rng() > 0.3)
+  // No visual landmark matching exists in this build, so this follows the photo's own GPS fix
+  // and says so, instead of inventing a match.
+  const landmarkOk = trusted || (hasExifGps && !noReportLoc && gpsOffset <= 150)
   signals.push({
     label: 'Landmark verification',
     state: landmarkOk ? 'pass' : 'warn',
-    metric: landmarkOk ? 'match' : 'mismatch',
-    flag: landmarkOk ? undefined : 'Visual location inconsistency',
-    detail: landmarkOk
-      ? `Road furniture, signage and skyline are consistent with ${areaLabel}.`
-      : `Visible landmarks do not clearly match ${areaLabel}. The scene may be somewhere else.`,
+    metric: trusted ? 'app capture' : landmarkOk ? 'GPS agrees' : 'unconfirmed',
+    flag: landmarkOk ? undefined : 'Location not confirmed',
+    detail: trusted
+      ? `Captured in the app at ${areaLabel}. Visual landmark matching is not run in this build.`
+      : landmarkOk
+        ? `The photo's GPS fix agrees with ${areaLabel}. Visual landmark matching is not run in this build.`
+        : `The photo cannot be tied to ${areaLabel} from its own data. Visual landmark matching is not run in this build.`,
   })
 
   /* 6 — metadata validation ---------------------------------- */
-  const metaState: SignalState = noCaptureMeta ? 'fail' : 'pass'
+  // Real camera data when there is any. Missing data is a warning, not a verdict: screenshots,
+  // downloads and chat forwards strip it, and so do some real photos sent through chat apps.
+  const issues: string[] = []
+  let metaState: SignalState = 'pass'
+  let metaFlag: string | undefined
+  if (!trusted) {
+    if (noCaptureMeta) {
+      metaState = 'warn'
+      metaFlag = 'No capture metadata'
+    } else if (exif) {
+      if (aiTool) {
+        metaState = 'fail'
+        metaFlag = 'Made with an image generator'
+        issues.push(`The file says it was made with ${aiTool}.`)
+      }
+      if (editedBy) {
+        // an editor that can change what is in the scene sends it to an officer. A tonal tool
+        // such as Lightroom or Snapseed is only a warning.
+        const contentEditor = /photoshop|gimp|affinity|pixlr|paint\.net|canva|picsart/i.test(editedBy)
+        if (contentEditor) metaState = 'fail'
+        else if (metaState !== 'fail') metaState = 'warn'
+        metaFlag ??= 'Edited after capture'
+        issues.push(`It was last saved in ${editedBy}, so it has been edited after capture.`)
+      }
+      if (exif.takenAt && staleDays > 30) {
+        metaState = 'fail'
+        metaFlag ??= 'Photo is old'
+        issues.push(`The camera clock says it was taken ${Math.round(staleDays)} days ago.`)
+      } else if (exif.takenAt && staleDays > 2) {
+        if (metaState === 'pass') metaState = 'warn'
+        metaFlag ??= 'Photo is not recent'
+        issues.push(`The camera clock says it was taken ${Math.round(staleDays)} days ago.`)
+      }
+      if (!exif.takenAt && !device) {
+        if (metaState === 'pass') metaState = 'warn'
+        metaFlag ??= 'Little capture data'
+        issues.push('The file has camera data but no capture time or device.')
+      }
+    }
+  }
   signals.push({
     label: 'Metadata validation',
     state: metaState,
-    metric: noCaptureMeta ? 'none' : 'consistent',
-    flag: noCaptureMeta ? 'No capture metadata' : undefined,
-    detail: noCaptureMeta
-      ? 'No GPS, no capture time and no device model on this file. Typical of a screenshot, a download, or an image forwarded through chat, not a fresh camera capture. The app cannot attest that this device took the photo.'
-      : 'Capture time, device model and clock all agree.',
+    metric: trusted ? 'app capture' : noCaptureMeta ? 'none found' : device || 'readable',
+    flag: metaFlag,
+    detail: trusted
+      ? 'Captured in the app, so the time and device are this phone\'s own.'
+      : noCaptureMeta
+        ? exif && exif.format !== 'jpeg'
+          ? `This is a ${exif.format.toUpperCase()} file, and this check only reads camera data from JPEG photos, so nothing was found. Screenshots and many downloads look like this. The app cannot attest that this device took the photo.`
+          : 'No camera data was found in the file. That is typical of a screenshot, a download, or a picture forwarded through a chat app, which strip it, though some real photos end up this way too. The app cannot attest that this device took the photo.'
+        : [
+            device ? `Taken with ${device}.` : '',
+            exif?.takenAt ? `Camera clock: ${exif.takenAt.toLocaleString()}.` : '',
+            ...issues,
+            issues.length === 0 ? 'Capture time and device read cleanly, with no sign of editing.' : '',
+          ]
+            .filter(Boolean)
+            .join(' '),
   })
 
   /* 7 — image manipulation detection ------------------------ */
-  const blockInc = stats
-    ? stats.blockInconsistency
-    : source === 'upload'
-      ? 0.2 + rng() * 0.35
-      : 0.1
-  const copyMove = source === 'upload' && rng() < 0.08
-  const manipState: SignalState =
-    blockInc > 0.6 || copyMove ? 'fail' : blockInc > 0.42 ? 'warn' : 'pass'
+  // Only a real pixel measurement can raise this. With no pixels to read it says so, and it never
+  // invents a copy-move finding, because copy-move detection is not built.
+  const blockInc = stats ? stats.blockInconsistency : 0
+  const manipState: SignalState = blockInc > 0.6 ? 'fail' : blockInc > 0.42 ? 'warn' : 'pass'
   signals.push({
     label: 'Image manipulation detection',
     state: manipState,
-    metric: `${Math.round(blockInc * 100)}%`,
+    metric: stats ? `${Math.round(blockInc * 100)}%` : 'n/a',
     flag: manipState === 'pass' ? undefined : 'Possible image manipulation',
-    detail:
-      manipState === 'pass'
-        ? 'Uniform compression grid and noise floor. No copy-move or splicing artefacts.'
-        : copyMove
-          ? 'Copy-move analysis found a repeated region, so part of the image may have been cloned.'
-          : 'Block-level detail is uneven, consistent with a splice, paste-in or heavy local editing.',
+    detail: !stats
+      ? 'No image pixels were available to measure.'
+      : manipState === 'pass'
+        ? 'The compression grid looks uniform. This checks block consistency only. Copy-move and splicing detection are not run in this build.'
+        : 'Block-level detail is uneven, which is consistent with a splice, paste-in or heavy local editing.',
   })
 
   /* ---- combine into a single authenticity score ---------- */
@@ -387,8 +496,26 @@ export async function checkAuthenticity(ctx: AuthenticityContext): Promise<Authe
     if (s.state === 'fail') score -= w
     else if (s.state === 'warn') score -= w * 0.5
   }
-  score -= aiProbability * 0.22
+  score -= aiGeneratedPct * 0.15 + webReusePct * 0.08
   score = clamp(Math.round(score), 6, 99)
+
+  // the two percentages, with the working behind them
+  const pctFields = {
+    aiProbability: aiGeneratedPct,
+    aiGeneratedPct,
+    webReusePct,
+    basis: {
+      cuesRead: !!cues,
+      model: cues?.model,
+      aiPixelStats,
+      aiFromCues: cues?.aiGeneratedPct,
+      aiCues: cues?.aiCues ?? [],
+      webIndexMatch,
+      webFromCues: cues?.webSourcedPct,
+      webCues: cues?.webCues ?? [],
+      photoKind: cues ? PHOTO_KIND_LABEL[cues.photoKind] : undefined,
+    },
+  }
 
   const failed = signals.filter((s) => s.state === 'fail')
   const wouldHold = failed.length > 0 || score < threshold
@@ -408,7 +535,7 @@ export async function checkAuthenticity(ctx: AuthenticityContext): Promise<Authe
       score,
       verdict: 'verified',
       signals,
-      aiProbability,
+      ...pctFields,
       threshold,
       phash: phash ?? undefined,
       manualReview: {
@@ -433,7 +560,7 @@ export async function checkAuthenticity(ctx: AuthenticityContext): Promise<Authe
     verdict,
     signals,
     summary,
-    aiProbability,
+    ...pctFields,
     threshold,
     phash: phash ?? undefined,
   }
@@ -443,7 +570,7 @@ export async function checkAuthenticity(ctx: AuthenticityContext): Promise<Authe
 const SCENE_NOTES: Record<IssueCategory, string[]> = {
   pothole: [
     'Cavity regions isolated on the carriageway in the sample scene.',
-    'Depth cues indicate base course failure rather than surface wear.',
+    'Depth cues indicate base-course failure rather than surface wear.',
   ],
   damaged_road: ['Interconnected (alligator) cracking pattern consistent with fatigue loading.'],
   garbage: ['Mixed municipal solid waste. No hazardous material signature detected.'],
@@ -454,7 +581,7 @@ const SCENE_NOTES: Record<IssueCategory, string[]> = {
   ],
   public_safety: [
     'Hazard cordon and warning markers detected in the sample scene.',
-    'Treated as time critical. Routed to the safety desk for immediate triage.',
+    'Treated as time-critical. Routed to the safety desk for immediate triage.',
   ],
   other: ['The anomaly does not map cleanly to a standard category. Flagged for human triage.'],
 }
@@ -469,9 +596,9 @@ export async function analyzeIssue(opts: {
   /** when the evidence is a bundled sample scene, its seed — lets the detector
    *  place boxes on the exact defects the scene drew */
   sceneSeed?: string
-  /** where the reporter tapped the defect on the photo (normalised 0..1) —
-   *  used instead of the saliency estimate when present */
-  marker?: { x: number; y: number } | null
+  /** the box the reporter drew around the defect on the photo (top left corner
+   *  plus size, all normalised 0..1) — used instead of the saliency estimate */
+  marker?: { x: number; y: number; w: number; h: number } | null
   /** true when `marker` was auto suggested by the app, not placed by a human
    *  tap. An auto marker is not trusted over a strong grate / grille pattern. */
   markerAuto?: boolean
@@ -487,6 +614,10 @@ export async function analyzeIssue(opts: {
   detectionThreshold?: number
   /** demo mode: score evidence but do not hold a failing result */
   relaxed?: boolean
+  /** vision model read of the photo, when AI auto-detect ran. It replaces the
+   *  on-device heuristics for the type, regions, confidence and severity. A
+   *  reporter's tap still decides where the box goes. */
+  ai?: AiScene | null
   onStage?: (i: number, label: string) => void
 }): Promise<Detection> {
   const { seed, category, imageSource, imageData, sceneSeed, location, priorReports, onStage } = opts
@@ -530,7 +661,7 @@ export async function analyzeIssue(opts: {
           }),
         )
       notes.push(`${n} distinct cavity region${n > 1 ? 's' : ''} isolated on the carriageway.`)
-      notes.push('Depth cues indicate base course failure rather than surface wear.')
+      notes.push('Depth cues indicate base-course failure rather than surface wear.')
       break
     }
     case 'damaged_road': {
@@ -599,7 +730,7 @@ export async function analyzeIssue(opts: {
           h: 0.26,
         }),
       )
-      notes.push('Classified as a public safety hazard. Treated as time critical.')
+      notes.push('Classified as a public safety hazard. Treated as time-critical.')
       notes.push('Routed to the safety desk ahead of the standard civic queue.')
       break
     }
@@ -635,8 +766,13 @@ export async function analyzeIssue(opts: {
   // a trained detector these look alike, so for a pothole or road-damage report
   // we score the surface's regularity and, if it reads as a structure, decline
   // to auto-mark it and ask the reporter to tap the real defect instead.
+  const ai = !useScene && opts.ai?.provider === 'remote' ? opts.ai : null
+  const aiMatch = ai?.issues.find((i) => i.type === category) ?? null
+  let aiUsed = false
+  let aiMissed = false
   let gridPattern = false
-  if (!useScene && imageData && (category === 'pothole' || category === 'damaged_road')) {
+  // with a vision model the grate / manhole judgement is the model's, not the heuristic's
+  if (!useScene && !ai && imageData && (category === 'pothole' || category === 'damaged_road')) {
     const gs = await imageStats(imageData)
     if (gs && regularityScore(gs) >= 0.5) gridPattern = true
   }
@@ -644,15 +780,54 @@ export async function analyzeIssue(opts: {
   // regular structure — that is exactly how a manhole got boxed as a pothole.
   const trustMarker = !!marker && !(gridPattern && markerAuto)
 
-  if (!useScene && trustMarker) {
+  if (!useScene && ai && aiMatch) {
+    // the vision model found this category in the photo. A reporter tap still
+    // decides where the box goes, otherwise the model's approximate regions are used.
+    boxes.length = 0
+    if (marker) {
+      boxes.push({
+        id: shortId(6),
+        x: marker.x,
+        y: marker.y,
+        w: marker.w,
+        h: marker.h,
+        label: meta.detectLabel,
+        confidence: aiMatch.confidence,
+        tone: 'danger',
+      })
+      markedByReporter = true
+    } else {
+      for (const r of aiMatch.regions)
+        boxes.push({
+          id: shortId(6),
+          x: r.x,
+          y: r.y,
+          w: r.w,
+          h: r.h,
+          label: r.label || meta.detectLabel,
+          confidence: aiMatch.confidence,
+          tone: 'danger',
+        })
+      estimated = boxes.length > 0
+    }
+    detectionConfidence = aiMatch.confidence
+    // a tap is a human confirming it, so the confidence gate does not apply to a tapped box
+    issueFound = !!marker || aiMatch.confidence >= detectionThreshold
+    aiUsed = true
+  } else if (!useScene && ai && !trustMarker) {
+    // the vision model looked and did not see this category, and the reporter has not pointed at anything
+    issueFound = false
+    detectionConfidence = 0
+    aiMissed = true
+  } else if (!useScene && trustMarker) {
     // the reporter pointed at the defect — a confirmed detection, box exactly there
     boxes.length = 0
     boxes.push({
       id: shortId(6),
-      x: clamp(marker.x - 0.1, 0, 0.8),
-      y: clamp(marker.y - 0.1, 0, 0.8),
-      w: 0.2,
-      h: 0.2,
+      x: marker.x,
+      y: marker.y,
+      w: marker.w,
+      h: marker.h,
       label: meta.detectLabel,
       confidence: 0,
       tone: 'danger',
@@ -722,11 +897,38 @@ export async function analyzeIssue(opts: {
   if (!issueFound) boxes.length = 0
 
   const regionCount = boxes.length
-  const sev = issueFound ? assessSeverity(category, regionCount, detectionConfidence, rng) : null
-  const facts = issueFound ? buildFacts(category, regionCount, detectionConfidence, rng) : undefined
+  const sev = !issueFound
+    ? null
+    : aiUsed && aiMatch
+      ? {
+          severity: aiMatch.severity,
+          rationale: `Graded ${aiMatch.severity.toUpperCase()}. ${aiMatch.severityReason ?? 'Worked out by the AI vision model from what it sees in the photo.'} You can change it below.`,
+        }
+      : assessSeverity(category, regionCount, detectionConfidence, rng)
+  // With a vision model the only facts shown are ones it actually produced. The
+  // legacy path below fills in placeholder size / depth figures, so skip those.
+  const facts = !issueFound
+    ? undefined
+    : aiUsed && aiMatch
+      ? [
+          { label: 'Regions outlined', value: `${regionCount} (AI estimate)` },
+          { label: 'Model stated confidence', value: `${detectionConfidence}%` },
+          { label: 'Read by', value: ai!.model },
+        ]
+      : buildFacts(category, regionCount, detectionConfidence, rng)
 
   const stage1Notes = !issueFound
-    ? gridBlocked
+    ? aiMissed
+      ? [
+          `The AI vision model looked at this photo and did not see ${meta.detectLabel.toLowerCase()}.${
+            ai!.sceneSummary ? ` It sees: ${ai!.sceneSummary}` : ''
+          } If there is one, tap it on the photo and submit again, or choose a different category.`,
+        ]
+      : aiUsed && aiMatch
+        ? [
+            `The AI vision model is ${detectionConfidence}% sure of this, below the ${detectionThreshold}% threshold, so no civic issue is reported. Tap the issue on the photo to confirm it yourself.`,
+          ]
+        : gridBlocked
       ? [
           `This reads as a regular, man-made structure such as a drain grate, a grille or a round manhole cover. A ${meta.detectLabel.toLowerCase()} has an irregular broken edge, not a symmetric repeating pattern, so nothing was detected. If there is a real ${meta.detectLabel.toLowerCase()} in the frame, tap it on the photo and submit again.`,
         ]
@@ -739,8 +941,18 @@ export async function analyzeIssue(opts: {
           ]
     : useScene
       ? notes
+      : aiUsed && aiMatch
+        ? [
+            ...(aiMatch.evidence ? [`AI vision model: ${aiMatch.evidence}`] : []),
+            markedByReporter
+              ? 'The box is where the reporter marked the issue.'
+              : 'The outline is an approximate AI estimate, a guide and not an exact boundary.',
+          ]
       : markedByReporter
-        ? ['The box is where the reporter marked the issue. The category is their choice.', ...notes]
+        ? [
+            'The box is where the reporter marked the issue. The category is their choice.',
+            'No trained defect model has checked this box, so a reviewer confirms it.',
+          ]
         : estimated
           ? [
               'The box is estimated on the device from image contrast, edges and colour. It is a guide, not an exact outline.',
@@ -776,7 +988,7 @@ export async function analyzeIssue(opts: {
     severityRationale: sev?.rationale,
     facts,
     authenticity,
-    model: DETECTION_MODEL,
+    model: ai && (aiUsed || aiMissed) ? `AI vision · ${ai.model}` : DETECTION_MODEL,
     analyzedAt: new Date().toISOString(),
     notes: stage1Notes,
   }
@@ -787,7 +999,7 @@ export async function analyzeIssue(opts: {
 /* ------------------------------------------------------------------ */
 
 export const RECHECK_STAGES: Stage[] = [
-  { label: 'Reading the follow up photo', ms: 500 },
+  { label: 'Reading the follow-up photo', ms: 500 },
   { label: 'Aligning it with the original report location', ms: 650 },
   { label: 'Checking for the reported defect', ms: 750 },
   { label: 'Weighing time gap and GPS delta', ms: 500 },
@@ -839,9 +1051,9 @@ export async function recheckDefect(opts: {
   const label = CATEGORY_META[opts.category].detectLabel.toLowerCase()
   const summary =
     outcome === 'resolved'
-      ? `No ${label} visible in the follow up photo. Surface reads as clear ${hoursSinceReport}h after the report, GPS within ${gpsDeltaM} m.`
+      ? `No ${label} visible in the follow-up photo. Surface reads as clear ${hoursSinceReport}h after the report, GPS within ${gpsDeltaM} m.`
       : outcome === 'still_present'
-        ? `The ${label} is still visible in the follow up photo, ${gpsDeltaM} m from the reported point.`
+        ? `The ${label} is still visible in the follow-up photo, ${gpsDeltaM} m from the reported point.`
         : `Result is ambiguous. A GPS delta of ${gpsDeltaM} m and the image quality leave it inconclusive, so it is going to a human reviewer.`
 
   return { outcome, stillPresent, confidence, gpsDeltaM, hoursSinceReport, summary }
@@ -1001,13 +1213,13 @@ interface Rule {
   classes: VehicleClass[]
 }
 const RULES: Rule[] = [
-  { type: 'helmet', rule: 'Rider on a two wheeler with no helmet', classes: ['motorcycle'] },
-  { type: 'triple_riding', rule: 'Three or more people on a two wheeler', classes: ['motorcycle'] },
+  { type: 'helmet', rule: 'Rider on a two-wheeler with no helmet', classes: ['motorcycle'] },
+  { type: 'triple_riding', rule: 'Three or more people on a two-wheeler', classes: ['motorcycle'] },
   { type: 'signal_jump', rule: 'Entered the junction while the signal was red', classes: ['motorcycle', 'car', 'auto_rickshaw', 'truck', 'bus'] },
   { type: 'stop_line', rule: 'Stopped with the vehicle past the marked stop line', classes: ['motorcycle', 'car', 'auto_rickshaw', 'truck', 'bus'] },
   { type: 'wrong_side', rule: 'Travelling against the lawful direction of the lane', classes: ['motorcycle', 'car', 'auto_rickshaw', 'truck', 'bus'] },
   { type: 'wrong_lane', rule: 'Straddling two lanes / unsafe lane change', classes: ['car', 'truck', 'bus', 'auto_rickshaw'] },
-  { type: 'illegal_parking', rule: 'Stopped inside a marked no parking zone', classes: ['car', 'auto_rickshaw', 'truck', 'bus'] },
+  { type: 'illegal_parking', rule: 'Stopped inside a marked no-parking zone', classes: ['car', 'auto_rickshaw', 'truck', 'bus'] },
   { type: 'no_entry', rule: 'Entered a stretch closed to that direction', classes: ['motorcycle', 'car', 'auto_rickshaw', 'truck', 'bus'] },
   { type: 'overloading', rule: 'Passengers or load beyond the permitted limit', classes: ['auto_rickshaw', 'truck', 'bus'] },
   { type: 'speeding', rule: 'Tracked speed over the posted limit for the stretch', classes: ['motorcycle', 'car', 'truck', 'bus'] },
@@ -1076,6 +1288,12 @@ export async function analyzeTraffic(opts: {
   reportedViolations?: ViolationType[]
   /** where on the frame the reporter tapped the violation (normalised 0..1) */
   marker?: { x: number; y: number } | null
+  /** violations a vision model read from the photo, already above the confidence
+   *  bar. Each one is anchored to the nearest detected vehicle and stays a
+   *  possible violation until an officer confirms it. */
+  aiFindings?: AiTrafficFinding[]
+  /** traffic light state the vision model saw, when it saw one */
+  aiSignal?: 'red' | 'amber' | 'green' | 'none_visible' | 'unclear'
   onStage?: (i: number, label: string) => void
 }): Promise<TrafficResult> {
   const { seed, durationSeconds, mode = 'sample', frameData, onStage } = opts
@@ -1113,30 +1331,53 @@ export async function analyzeTraffic(opts: {
       : { users: [], ok: false as const }
     const flagged = m && det.users.length ? nearestUser(det.users, m) : null
 
+    // AI findings, each pinned to the detected road user nearest its region. A
+    // finding with no road user close by keeps its own box instead.
+    const aiHits = (opts.aiFindings ?? [])
+      .filter((f) => f.appType)
+      .map((f) => ({
+        f,
+        user: det.users.length
+          ? nearestUser(det.users, { x: f.region.x + f.region.w / 2, y: f.region.y + f.region.h / 2 })
+          : null,
+      }))
+    const aiLabel = (hits: { f: AiTrafficFinding }[]) =>
+      hits.map((h) => VIOLATION_META[h.f.appType as ViolationType].label).join(' + ')
+
     const vehicles: DetectedVehicle[] = []
     const events: ViolationEvent[] = []
     for (const u of det.users) {
       const vclass = MOTOR_CLASS[u.cls]
       if (!vclass) continue // people and bicycles are counted under objects, not vehicles
-      const isFlagged = flagged === u
-      const box = roadUserToBox(
-        u,
-        isFlagged ? vlabel : VEHICLE_META[vclass]?.label ?? u.cls,
-        isFlagged ? 'danger' : 'emerald',
-      )
-      const findings: ViolationFinding[] = isFlagged
-        ? [
-            {
-              id: shortId(6),
-              type: tagged[0] ?? 'wrong_lane',
-              rule: 'Reported by a citizen from the frame, pending officer confirmation',
-              confidence: 0,
-              framesObserved: 0,
-              tSeconds: 0,
-              box,
-            },
-          ]
-        : []
+      const mine = aiHits.filter((h) => h.user === u)
+      const isTagged = flagged === u
+      const isFlagged = isTagged || mine.length > 0
+      const label = isTagged ? vlabel : mine.length ? aiLabel(mine) : VEHICLE_META[vclass]?.label ?? u.cls
+      const box = roadUserToBox(u, label, isFlagged ? 'danger' : 'emerald')
+      const findings: ViolationFinding[] = []
+      if (isTagged)
+        findings.push({
+          id: shortId(6),
+          type: tagged[0] ?? 'wrong_lane',
+          rule: 'Reported by a citizen from the frame, pending officer confirmation',
+          confidence: 0,
+          framesObserved: 0,
+          tSeconds: 0,
+          box,
+        })
+      for (const h of mine) {
+        // a citizen tag of the same type on this vehicle already covers it
+        if (isTagged && tagged.includes(h.f.appType as ViolationType)) continue
+        findings.push({
+          id: shortId(6),
+          type: h.f.appType as ViolationType,
+          rule: findingRuleText(h.f),
+          confidence: h.f.confidence,
+          framesObserved: 0,
+          tSeconds: 0,
+          box,
+        })
+      }
       vehicles.push({
         id: shortId(6),
         vclass,
@@ -1147,8 +1388,25 @@ export async function analyzeTraffic(opts: {
         status: isFlagged ? 'violation' : 'compliant',
         violations: findings,
       })
-      if (isFlagged)
-        events.push({ id: shortId(6), type: tagged[0] ?? 'wrong_lane', tSeconds: 0, confidence: 0, box })
+      for (const fnd of findings)
+        events.push({ id: shortId(6), type: fnd.type, tSeconds: 0, confidence: fnd.confidence, box })
+    }
+
+    // AI findings with no detected road user nearby: keep the AI's own box
+    let unanchoredAi = 0
+    for (const h of aiHits.filter((x) => !x.user)) {
+      unanchoredAi++
+      const box: BoundingBox = {
+        id: shortId(6),
+        x: h.f.region.x,
+        y: h.f.region.y,
+        w: h.f.region.w,
+        h: h.f.region.h,
+        label: VIOLATION_META[h.f.appType as ViolationType].label,
+        confidence: h.f.confidence,
+        tone: 'danger',
+      }
+      events.push({ id: shortId(6), type: h.f.appType as ViolationType, tSeconds: 0, confidence: h.f.confidence, box })
     }
 
     // reporter tapped, but the tap is nowhere near a detected road user (or the
@@ -1169,7 +1427,7 @@ export async function analyzeTraffic(opts: {
 
     const flaggedCount = vehicles.filter((v) => v.status === 'violation').length
     const vehiclesDetected = vehicles.length
-    const violations = events.length ? Math.max(1, flaggedCount) : 0
+    const violations = events.length ? Math.max(1, flaggedCount + unanchoredAi) : 0
     const violationFree = Math.max(0, vehiclesDetected - flaggedCount)
     const people = det.users.filter((u) => u.cls === 'person').length
 
@@ -1187,7 +1445,8 @@ export async function analyzeTraffic(opts: {
       },
       objects: {
         trafficLights: 0,
-        signalState: 'green',
+        signalState:
+          opts.aiSignal === 'red' || opts.aiSignal === 'amber' || opts.aiSignal === 'green' ? opts.aiSignal : 'green',
         stopLines: 0,
         lanesMarked: 0,
         people,
@@ -1229,14 +1488,14 @@ export async function analyzeTraffic(opts: {
   if (mode === 'sample') {
     ;(
       [
-        ['helmet', 'Rider on a two wheeler with no helmet'],
+        ['helmet', 'Rider on a two-wheeler with no helmet'],
         ['wrong_side', 'Travelling against the lawful direction of the lane'],
         ['signal_jump', 'Entered the junction while the signal was red'],
-        ['illegal_parking', 'Stopped inside a marked no parking zone'],
+        ['illegal_parking', 'Stopped inside a marked no-parking zone'],
       ] as [ViolationType, string][]
     ).forEach(([type, rule]) => violatorPlan.push({ type, rule }))
     if (rng() > 0.5)
-      violatorPlan.push({ type: 'triple_riding', rule: 'Three or more people on a two wheeler' })
+      violatorPlan.push({ type: 'triple_riding', rule: 'Three or more people on a two-wheeler' })
   } else {
     // uploads: the engine almost always comes back clean
     const roll = rng()

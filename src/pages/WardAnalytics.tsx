@@ -119,14 +119,16 @@ export default function WardAnalytics() {
       <Card className="flex flex-wrap items-center gap-x-4 gap-y-2 p-3.5">
         <label className="flex items-center gap-1.5">
           <span className="eyebrow">Window</span>
-          <div className="inline-flex rounded-lg border border-line bg-paper p-0.5">
+          <div className="inline-flex rounded-full border border-line bg-ink/[0.04] p-1">
             {RANGES.map((r) => (
               <button
                 key={r.d}
                 onClick={() => setRange(r.d)}
                 className={cn(
-                  'rounded-md px-2.5 py-1 font-mono text-[11px] font-bold transition',
-                  range === r.d ? 'bg-civic text-white' : 'text-ink-soft hover:text-navy',
+                  'rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition duration-200',
+                  range === r.d
+                    ? 'bg-gradient-to-b from-civic-bright to-civic text-civic-on shadow-[0_6px_16px_-6px_rgb(var(--c-civic)/0.9)]'
+                    : 'text-ink-soft hover:text-ink',
                 )}
               >
                 {r.label}
@@ -171,11 +173,11 @@ export default function WardAnalytics() {
           {/* KPIs */}
           <div className="grid gap-4 sm:grid-cols-3 xl:grid-cols-5">
             {kpis.map((k) => (
-              <Card key={k.label} className="p-4">
+              <Card key={k.label} data-tilt="7" className="p-5">
                 <Glyph tone={k.accent ?? 'navy'} size="sm">
                   {k.icon}
                 </Glyph>
-                <p className="mt-3 font-mono text-[24px] font-bold leading-none tabular-nums text-ink">
+                <p className="stat mt-4 text-[30px] leading-none">
                   {k.value}
                 </p>
                 <p className="eyebrow mt-1.5">{k.label}</p>
@@ -190,7 +192,7 @@ export default function WardAnalytics() {
               <div className="overflow-x-auto">
                 <table className="w-full text-[12px]">
                   <thead>
-                    <tr className="border-b border-line text-left font-mono text-[9.5px] uppercase tracking-eyebrow text-ink-faint">
+                    <tr className="border-b border-line text-left text-[11.5px] text-ink-faint font-medium">
                       <th className="px-4 py-2 font-semibold">Ward</th>
                       <th className="px-3 py-2 text-right font-semibold">Reports</th>
                       <th className="px-3 py-2 text-right font-semibold">Resolved</th>
@@ -203,11 +205,7 @@ export default function WardAnalytics() {
                   </thead>
                   <tbody className="divide-y divide-line">
                     {rows.map((w) => (
-                      <tr
-                        key={w.ward}
-                        onClick={() => navigate(`/map?t=${Date.now()}`)}
-                        className="cursor-pointer transition hover:bg-canvas"
-                      >
+                      <tr key={w.ward} className="transition hover:bg-canvas">
                         <td className="px-4 py-2.5 font-semibold text-ink">{w.ward}</td>
                         <td className="px-3 py-2.5 text-right font-mono tabular-nums">{w.reports}</td>
                         <td className="px-3 py-2.5 text-right font-mono tabular-nums text-emerald">

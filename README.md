@@ -18,11 +18,13 @@ Potholes, overflowing drains, dead streetlights and dangerous junctions get repo
 - **Report a civic issue** — camera or upload, GPS and timestamp captured automatically, one or more categories, tap the defect on the photo to mark it.
 - **Report an emergency without a photo** — fire, accident, fallen tree: filed instantly as an unverified citizen report, trusted once neighbours confirm it.
 - **Report a traffic violation** — upload a junction photo or short clip; an on-device model boxes every road user, you tag the violation and tap the rider.
-- **Live Civic Map** — every open report by severity, with ward areas and clustering.
-- **Nearby** — a community feed of who reported what in your locality, their Civic Trust score and trust badge, distance, and status, plus a radar view and Smart Civic Alerts as you move.
+- **Home, a 3D map** — the app opens on a live map you can drag, turn and tilt, full screen, with real 3D terrain, hillshade and a sky (the official MapLibre 3D terrain example). You move on it with a blue dot, a walking figure or a car that turns with your heading, and it keeps updating whether or not alerts are on. Every kind of issue has its own icon and colour, and a tap opens a card with distance, severity, verification, report count, photos and time. Shaded areas show repeat accidents, recorded traffic violations, dark streetlight stretches, and places several residents flag as unsafe.
+- **Alerts** (in the Feed and alerts drawer over the map) — one master switch, sound with a volume, vibration, optional voice, an alert distance (100 m to 2 km, or custom) and a choice of what to be alerted about. An alert is a sound, a toast and a pulsing marker, and never takes over the screen. Warnings come only from reports in Third Eye. There is no crime-hotspot alert because the app has no police data.
+- **Community feed** (the Feed tab of the same drawer) — every report with its photo, status, verification, confidence, distance and reporter trust, with search, sorting and filters, and a Show on map action. It scrolls on its own, so the map never moves while you read.
 - **Evidence Reports** — signed-off municipal inspection PDFs with before/after imagery, detection results, GPS and a QR link back to the live record.
 - **Profile** — Civic Trust score, contribution record, KYC identity verification, ward leaderboard.
 - Installable **PWA**, light / dark / system themes, one-tap **demo city** to explore every page populated.
+- The map is behind a small engine interface. The default is the 3D engine (MapLibre GL JS built on its 3D terrain example, with OpenStreetMap tiles, Mapterhorn terrain, and 3D buildings and places from OpenFreeMap, with its own day and night looks, no key needed), with the flat OpenStreetMap map as a fallback when WebGL is unavailable. Set `VITE_MAP_ENGINE=tile2d` to force the flat map. See [docs/3d-map.md](docs/3d-map.md).
 
 ### Detection and AI
 - **Two-stage pipeline**, shown as a panel under every result:
@@ -72,15 +74,14 @@ If the players do not load, download the clips directly:
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/dashboard.png" width="49%" alt="Dashboard" />
-  <img src="docs/screenshots/live-map.png" width="49%" alt="Live Civic Map" />
+  <img src="docs/screenshots/nearby.png" width="49%" alt="Nearby home screen: live map with the Alerts panel" />
+  <img src="docs/screenshots/community-feed.png" width="49%" alt="Nearby home screen: community feed beside the map" />
 </p>
 <p align="center">
-  <img src="docs/screenshots/nearby.png" width="49%" alt="Nearby community feed" />
   <img src="docs/screenshots/review-queue.png" width="49%" alt="Officer review queue" />
+  <img src="docs/screenshots/analytics.png" width="49%" alt="Ward analytics" />
 </p>
 <p align="center">
-  <img src="docs/screenshots/analytics.png" width="49%" alt="Ward analytics" />
   <img src="docs/screenshots/evidence-pdf.png" width="49%" alt="Generated evidence PDF" />
 </p>
 
@@ -114,8 +115,8 @@ npm run preview        # serve the build
 
 ```
 src/
-  pages/           route screens (Dashboard, Nearby, ReportIssue, TrafficDetection, ...)
-  components/       ui/ primitives, layout/ shell
+  pages/           route screens (Nearby is the home screen, ReportIssue, TrafficDetection, ...)
+  components/       ui/ primitives, layout/ shell, nearby/ panel parts, map/ map-engine interface
   context/          Theme, Auth, Kyc, Toast, Location, Proximity providers
   data/             localStorage-backed store
   lib/              ai.ts (two-stage pipeline), vehicleDetect.ts (COCO-SSD),

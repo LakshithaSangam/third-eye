@@ -11,6 +11,7 @@ import { isUnderReview } from '@/lib/visibility'
 import type { IssueCategory, IssueStatus } from '@/types'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Card } from '@/components/ui/Card'
+import { Thumb } from '@/components/ui/Thumb'
 import { Badge, StatusBadge, VerdictBadge } from '@/components/ui/Badge'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { DemoDataButton } from '@/components/ui/DemoDataButton'
@@ -92,26 +93,33 @@ export default function History() {
       />
 
       <PageHeader
+        kicker="Your records"
         title="History"
         description="Every civic report and traffic analysis on your account, newest first."
         actions={<TourButton onClick={() => tour.setOpen(true)} />}
       />
 
       <div className="flex flex-wrap items-center gap-2">
-        <div className="inline-flex rounded-xl border border-line bg-paper p-0.5">
+        <div role="tablist" className="relative inline-flex rounded-full border border-line bg-ink/[0.04] p-1">
           {(['reports', 'traffic'] as Tab[]).map((t) => (
             <button
               key={t}
+              role="tab"
+              aria-selected={tab === t}
               onClick={() => {
                 setTab(t)
                 setConfirmId(null)
               }}
               className={cn(
-                'rounded-lg px-3.5 py-1.5 text-[12.5px] font-semibold capitalize transition',
-                tab === t ? 'bg-civic text-white' : 'text-ink-soft hover:text-navy',
+                'relative rounded-full px-4 py-1.5 text-[13px] font-medium capitalize transition duration-200',
+                tab === t
+                  ? 'bg-gradient-to-b from-civic-bright to-civic text-civic-on shadow-[0_6px_16px_-6px_rgb(var(--c-civic)/0.8)]'
+                  : 'text-ink-soft hover:bg-ink/5 hover:text-ink',
               )}
             >
-              {t} ({t === 'reports' ? reports.length : traffic.length})
+              <span className="relative">
+                {t} <span className="tabular-nums opacity-80">{t === 'reports' ? reports.length : traffic.length}</span>
+              </span>
             </button>
           ))}
         </div>
@@ -121,22 +129,22 @@ export default function History() {
         <>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
+              <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
               <input
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 placeholder="Search title, ID or category…"
-                className="field pl-9"
+                className="field rounded-full pl-10"
               />
             </div>
-            <div className="flex items-center gap-2">
-              <span className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-faint">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="flex shrink-0 items-center gap-1.5 text-[12px] font-semibold text-ink-faint">
                 <Filter className="h-3.5 w-3.5" /> Filter
               </span>
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-                className="field h-9 w-auto py-0 text-[12.5px]"
+                className="field h-11 min-w-0 flex-1 rounded-full py-0 pl-4 pr-9 text-[13px] sm:w-auto sm:flex-none"
               >
                 <option value="all">Any status</option>
                 <option value="active">Active only</option>
@@ -149,7 +157,7 @@ export default function History() {
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value as IssueCategory | 'all')}
-                className="field h-9 w-auto py-0 text-[12.5px]"
+                className="field h-11 min-w-0 flex-1 rounded-full py-0 pl-4 pr-9 text-[13px] sm:w-auto sm:flex-none"
               >
                 <option value="all">Any category</option>
                 {CATEGORY_ORDER.map((c) => (
@@ -161,7 +169,7 @@ export default function History() {
             </div>
           </div>
 
-          <Card>
+          <Card className="overflow-hidden">
             {!ready ? (
               <div>{Array.from({ length: 5 }).map((_, i) => <SkeletonRow key={i} />)}</div>
             ) : filtered.length === 0 ? (
@@ -191,24 +199,20 @@ export default function History() {
                   >
                     <Link
                       to={`/reports/${r.id}`}
-                      className="flex items-center gap-4 px-4 py-3.5 transition hover:bg-canvas sm:px-5"
+                      className="row-link"
                     >
-                      <img
-                        src={r.beforeImage}
-                        alt=""
-                        className="h-12 w-16 shrink-0 rounded-lg border border-line object-cover"
-                      />
+                      <Thumb src={r.beforeImage} className="h-14 w-20" />
                       <div className="min-w-0 flex-1">
-                        <p className="line-clamp-1 text-[13px] font-semibold text-ink">
+                        <p className="line-clamp-1 text-[14px] font-semibold text-ink">
                           {r.title}
                           {isUnderReview(r) && (
-                            <span className="ml-1.5 rounded-[3px] bg-amber-soft px-1 py-px align-middle font-mono text-[9px] font-bold uppercase tracking-eyebrow text-amber-ink">
+                            <span className="ml-2 rounded-full bg-amber-soft px-2 py-0.5 align-middle text-[11px] font-medium text-amber-ink">
                               Pending review
                             </span>
                           )}
                         </p>
-                        <p className="mt-0.5 text-[11.5px] text-ink-faint">
-                          {r.id} · {CATEGORY_META[r.category].label} · updated {fmtRelative(r.updatedAt)}
+                        <p className="mt-1 text-[12.5px] text-ink-faint">
+                          <span className="tabular-nums">{r.id}</span> · {CATEGORY_META[r.category].label} · updated {fmtRelative(r.updatedAt)}
                         </p>
                       </div>
                       <div className="hidden shrink-0 pr-16 sm:block">
@@ -233,7 +237,7 @@ export default function History() {
         </>
       ) : null}
       {tab === 'traffic' && (
-        <Card>
+        <Card className="overflow-hidden">
           {traffic.length === 0 ? (
             <EmptyState
               className="m-4"
@@ -247,16 +251,12 @@ export default function History() {
                 <li key={t.id} className="group relative">
                   <Link
                     to={`/traffic/${t.id}`}
-                    className="flex items-center gap-4 px-4 py-3.5 transition hover:bg-canvas sm:px-5"
+                    className="row-link"
                   >
-                    <img
-                      src={t.posterImage}
-                      alt=""
-                      className="h-12 w-20 shrink-0 rounded-lg border border-line object-cover"
-                    />
+                    <Thumb src={t.posterImage} className="h-14 w-24" />
                     <div className="min-w-0 flex-1">
-                      <p className="line-clamp-1 text-[13px] font-semibold text-ink">{t.fileName}</p>
-                      <p className="mt-0.5 text-[11.5px] text-ink-faint">
+                      <p className="line-clamp-1 text-[14px] font-semibold text-ink">{t.fileName}</p>
+                      <p className="mt-1 text-[12.5px] text-ink-faint">
                         {t.id} · {fmtSeconds(t.durationSeconds)} · {fmtRelative(t.createdAt)}
                       </p>
                     </div>
@@ -299,16 +299,16 @@ function RowDelete({
   return (
     <div className="absolute right-3 top-1/2 z-10 -translate-y-1/2">
       {confirming ? (
-        <div className="flex items-center gap-1 rounded-lg border border-danger/40 bg-paper p-1 shadow-card">
+        <div className="flex items-center gap-1 rounded-full border border-danger/40 bg-paper p-1 shadow-card">
           <button
             onClick={onConfirm}
-            className="rounded-md bg-danger px-2 py-1 text-[11px] font-bold text-white transition hover:brightness-95"
+            className="rounded-full bg-danger px-3 py-1 text-[11.5px] font-semibold text-white transition hover:brightness-95"
           >
             Delete
           </button>
           <button
             onClick={onCancel}
-            className="rounded-md px-2 py-1 text-[11px] font-semibold text-ink-soft transition hover:bg-canvas"
+            className="rounded-full px-3 py-1 text-[11.5px] font-medium text-ink-soft transition hover:bg-canvas"
           >
             Cancel
           </button>
@@ -317,7 +317,7 @@ function RowDelete({
         <button
           onClick={onAsk}
           aria-label="Delete"
-          className="rounded-lg border border-line bg-paper p-1.5 text-ink-faint shadow-card transition hover:border-danger hover:text-danger focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+          className="rounded-full border border-line bg-paper p-2 text-ink-faint shadow-card transition hover:scale-105 hover:border-danger hover:text-danger focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
         >
           <Trash2 className="h-3.5 w-3.5" />
         </button>

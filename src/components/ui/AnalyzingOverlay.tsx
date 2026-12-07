@@ -47,7 +47,7 @@ export function AnalyzingOverlay({
               </span>
               <div>
                 <p className="text-[13px] font-bold">{title}</p>
-                <p className="font-mono text-[10px] uppercase tracking-eyebrow text-civic-50/70">{model}</p>
+                <p className="text-[11.5px] text-civic-50/70 font-medium">{model}</p>
               </div>
             </div>
 

@@ -37,7 +37,7 @@ const PALETTES: Record<
     routeCasing: 'rgba(20,52,70,0.10)',
     route: 'rgba(14,124,134,0.6)',
     pinRing: '#162A5E',
-    pinCore: '#1E408C',
+    pinCore: '#2FB57D',
   },
   navy: {
     block: 'rgba(255,255,255,0.04)',

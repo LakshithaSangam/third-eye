@@ -20,6 +20,9 @@ export type SafetyKind =
   | 'crowd'
   | 'road_closure'
   | 'public_disturbance'
+  /** residents say this spot feels unsafe (isolated, dark, harassment). It becomes a map
+   *  warning only after several different residents flag the same place. */
+  | 'unsafe_area'
 
 export type IssueStatus =
   | 'submitted'
@@ -32,8 +35,11 @@ export type Severity = 'low' | 'medium' | 'high'
 export type IdType = 'aadhaar' | 'voter_id' | 'driving_licence' | 'passport'
 
 export interface KycState {
+  /** phone is now optional; kept for accounts that already verified one */
   phoneVerified: boolean
   phoneNumber?: string
+  /** only used in demo mode (no Firebase), where there is no real inbox to check */
+  emailVerified?: boolean
   idVerified: boolean
   idType?: IdType
   /** non-reversible reference derived from the ID number — never the raw value */
@@ -71,6 +77,8 @@ export interface GeoPoint {
   lat: number
   lng: number
   accuracy?: number
+  /** 'gps' when the device really supplied it. 'fallback' is a made-up spot used when location is unavailable. */
+  fix?: 'gps' | 'fallback' | 'manual'
   label?: string
   /** administrative context, filled in from the locality lookup */
   area?: string
@@ -112,8 +120,27 @@ export interface AuthenticityCheck {
   verdict: 'verified' | 'review' | 'rejected'
   signals: AuthenticitySignal[]
   summary: string
-  /** 0–100 estimated probability the image is AI-generated or lifted from the web */
+  /** 0–100 estimated probability the image is AI-generated or lifted from the web.
+   *  Kept for older records. New checks set it to the AI-generated figure below. */
   aiProbability?: number
+  /** 0–100 estimated chance the image is AI generated. An estimate, not proof. */
+  aiGeneratedPct?: number
+  /** 0–100 estimated chance the image was NOT taken at the scene: copied from the web,
+   *  a screenshot, a stock image. An estimate, not proof. It is not a web search. */
+  webReusePct?: number
+  /** where the two percentages came from, so the panel can show its working */
+  basis?: {
+    /** an AI model read of the photo's visual cues was available */
+    cuesRead: boolean
+    model?: string
+    aiPixelStats: number
+    aiFromCues?: number
+    aiCues: string[]
+    webIndexMatch: number
+    webFromCues?: number
+    webCues: string[]
+    photoKind?: string
+  }
   /** score threshold in force when this ran (below it → held for review) */
   threshold?: number
   /** perceptual hash of the evidence image (duplicate / reverse-image checks) */
@@ -199,6 +226,8 @@ export interface Report {
   resolvedVia?: 'community' | 'comparison' | 'manual'
   timeline: TimelineEvent[]
   reporter: Reporter
+  /** Firebase uid of the account that filed it. Set by the cloud sync, absent in local/demo mode. */
+  ownerUid?: string
 }
 
 export type ViolationType =
@@ -217,6 +246,8 @@ export type ViolationType =
   | 'no_entry'
   | 'illegal_uturn'
   | 'bus_lane'
+  | 'footpath_driving'
+  | 'plate_issue'
 
 /** What the object detector recognises — none of these is a violation by itself. */
 export type VehicleClass = 'motorcycle' | 'car' | 'truck' | 'bus' | 'auto_rickshaw'
@@ -325,8 +356,25 @@ export interface TrafficAnalysis {
   /** the reporter tagged the violation by hand (uploads); pending authority review */
   citizenReported?: boolean
   reportedViolations?: ViolationType[]
+  /** what a vision model read from the photo, kept with the report so an officer
+   *  sees which traffic rule each finding was matched to. Possible violations only. */
+  aiRead?: {
+    model: string
+    sceneSummary: string
+    findings: {
+      ruleId: string
+      name: string
+      /** regulation and Motor Vehicles Act section, e.g. "MV (Driving) Regs 2017 Regulation 5(9) · MV Act s.129, 194D" */
+      citation: string
+      /** central reference fine. States can set their own. */
+      fine: string
+      confidence: number
+      evidence: string
+    }[]
+  }
   note?: string
   reporter?: Reporter
+  ownerUid?: string
 }
 
 export interface EvidenceRecord {
@@ -338,4 +386,5 @@ export interface EvidenceRecord {
   location: GeoPoint
   generatedAt: string
   fileName: string
+  ownerUid?: string
 }

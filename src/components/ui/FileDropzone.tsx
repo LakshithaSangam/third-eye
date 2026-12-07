@@ -181,9 +181,9 @@ export function FileDropzone({
           >
             <RefreshCw className="h-6 w-6 animate-spin text-civic" />
             <p className="mt-3 text-[13px] font-semibold text-ink">Uploading image…</p>
-            <div className="mt-3 h-2 w-56 overflow-hidden rounded-pill bg-navy-50">
+            <div className="mt-3 h-2 w-56 overflow-hidden rounded-pill bg-ink/10">
               <motion.div
-                className="h-full rounded-pill bg-civic"
+                className="h-full rounded-pill bg-gradient-to-r from-civic-bright to-accent"
                 animate={{ width: `${progress}%` }}
                 transition={{ ease: 'linear' }}
               />
@@ -206,15 +206,13 @@ export function FileDropzone({
               setDragging(false)
               handleFile(e.dataTransfer.files?.[0])
             }}
-            className={cn(
-              'flex flex-col items-center justify-center rounded-card border-2 border-dashed px-6 py-10 text-center transition-colors',
-              dragging ? 'border-civic bg-civic-50/50' : 'border-line bg-canvas/50',
-            )}
+            data-over={dragging}
+            className="dropzone !py-10"
           >
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-paper text-civic shadow-inset">
+            <div className="dropzone-icon">
               <ImageUp className="h-6 w-6" />
             </div>
-            <p className="mt-3 text-[14px] font-bold text-ink">{label}</p>
+            <p className="mt-3 text-[16px] font-semibold tracking-tight text-ink">{label}</p>
             <p className="mt-1 max-w-xs text-[12.5px] text-ink-soft">{hint}</p>
             {cameraOnly && (
               <p className="mt-2 max-w-xs rounded-md bg-amber-soft px-2.5 py-1.5 text-[11.5px] font-medium text-amber-ink">

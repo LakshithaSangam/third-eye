@@ -13,6 +13,7 @@ import { Card, CardHeader } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { BoundingBoxes } from '@/components/ui/BoundingBoxes'
+import { FittedImage, fittedInParent } from '@/components/ui/FittedImage'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { AuthenticityPanel, AuthenticityStamp } from '@/components/ui/AuthenticityPanel'
 import { DetectionPipeline } from '@/components/ui/DetectionPipeline'
@@ -34,6 +35,8 @@ export default function TrafficDetail() {
   const imageUrl = isImage ? media : undefined
   const videoRef = useRef<HTMLVideoElement>(null)
   const [time, setTime] = useState(0)
+  // boxes are fractions of the frame, so the player must be exactly the video's shape
+  const [videoRatio, setVideoRatio] = useState<number | null>(null)
   const [playing, setPlaying] = useState(false)
   const [activeEvent, setActiveEvent] = useState<string | null>(null)
   const rafRef = useRef<number>()
@@ -187,7 +190,7 @@ export default function TrafficDetail() {
               <p className="text-[15px] font-extrabold text-emerald-ink">No traffic violation flagged</p>
               <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">
                 Nothing was tagged or marked on this upload. The evidence was still checked for
-                authenticity (right). An officer can categorize it if there is a violation.
+                authenticity (right). An officer can categorise it if there is a violation.
               </p>
               {analysis.note && (
                 <p className="mt-2 border-l-2 border-line pl-3 text-[12.5px] italic text-ink-soft">
@@ -203,7 +206,7 @@ export default function TrafficDetail() {
         <Card className="border-l-4 border-l-danger">
           <div className="border-b border-line px-5 py-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-eyebrow text-danger">
+              <p className="flex items-center gap-1.5 text-[11.5px] font-bold text-danger">
                 <ShieldAlert className="h-3.5 w-3.5" /> Stage 1 · Reported violation
               </p>
               <Badge tone="danger">Pending authority review</Badge>
@@ -223,7 +226,7 @@ export default function TrafficDetail() {
               <p className="mt-1.5 text-[15px] font-extrabold text-ink">
                 Type not specified
                 <span className="ml-2 text-[12px] font-medium text-ink-faint">
-                  an officer categorizes it on review
+                  an officer categorises it on review
                 </span>
               </p>
             )}
@@ -245,11 +248,35 @@ export default function TrafficDetail() {
               the evidence automatically ({auth ? `authenticity ${auth.score}/100` : 'no check'},{' '}
               {auth?.verdict === 'review' ? 'held for review' : 'checked'}). See the stamp on the
               right.{' '}
-              {partial
-                ? 'An on-device object model boxed the road users, but it cannot read a helmet, seatbelt or signal, so a ward officer confirms the violation and issues the challan.'
-                : 'This build has no traffic vision model, so a ward officer confirms the violation and issues the challan.'}
+              {analysis.aiRead
+                ? 'An AI vision model read the violations below from the photo, so each one is a possible violation. A ward officer confirms it and issues the challan.'
+                : partial
+                  ? 'An on-device object model boxed the road users, but it cannot read a helmet, seat belt or signal, so a ward officer confirms the violation and issues the challan.'
+                  : 'This build has no traffic vision model, so a ward officer confirms the violation and issues the challan.'}
             </p>
           </div>
+          {analysis.aiRead && (
+            <div className="border-t border-line bg-civic/5 px-5 py-4">
+              <p className="text-[11.5px] font-bold text-civic">
+                AI read of this photo · matched to the traffic rules list
+              </p>
+              <ul className="mt-2 space-y-3">
+                {analysis.aiRead.findings.map((f) => (
+                  <li key={f.ruleId} className="text-[12.5px] leading-relaxed text-ink-soft">
+                    <span className="font-bold text-ink">{f.name}</span> · {f.confidence}% sure
+                    {f.evidence && <span className="block text-ink-soft">{f.evidence}</span>}
+                    <span className="block text-[11.5px] text-ink-faint">
+                      {f.citation}. Reference fine {f.fine}. States can set their own amounts.
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 text-[11px] text-ink-faint">
+                Read by {analysis.aiRead.model}. The AI never reads number plate characters, and it
+                cannot judge things a photo cannot show, such as speed.
+              </p>
+            </div>
+          )}
         </Card>
       )}
 
@@ -279,8 +306,11 @@ export default function TrafficDetail() {
             <span className="font-bold">Real on-device detection.</span>{' '}
             {analysis.objectModel ?? 'An object model'} boxed {s.vehiclesDetected} road user
             {s.vehiclesDetected === 1 ? '' : 's'} in your {isImage ? 'image' : 'frame'}. It does not
-            read helmet, seatbelt or signal state, so the specific violation is the reporter's tag,
-            confirmed by an officer. Authenticity is checked separately.
+            read helmet, seat belt or signal state.{' '}
+            {analysis.aiRead
+              ? 'The violations come from an AI read of the photo and the reporter\'s tags, and an officer confirms each one.'
+              : 'The specific violation is the reporter\'s tag, confirmed by an officer.'}{' '}
+            Authenticity is checked separately.
           </p>
         </div>
       )}
@@ -330,26 +360,38 @@ export default function TrafficDetail() {
           <Card className="overflow-hidden">
             <div className="relative aspect-video w-full bg-navy-900">
               {videoUrl ? (
-                <video
-                  ref={videoRef}
-                  src={videoUrl}
-                  className="absolute inset-0 h-full w-full object-contain"
-                  onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
-                  onPlay={() => setPlaying(true)}
-                  onPause={() => setPlaying(false)}
-                  controls
-                />
+                <div style={fittedInParent(videoRatio, 16 / 9)}>
+                  <video
+                    ref={videoRef}
+                    src={videoUrl}
+                    className="absolute inset-0 h-full w-full"
+                    onLoadedMetadata={(e) => {
+                      const { videoWidth: w, videoHeight: h } = e.currentTarget
+                      if (w && h) setVideoRatio(w / h)
+                    }}
+                    onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+                    onPlay={() => setPlaying(true)}
+                    onPause={() => setPlaying(false)}
+                    controls
+                  />
+                  <div className="pointer-events-none absolute inset-0">
+                    <BoundingBoxes boxes={activeBoxes} reveal={false} />
+                  </div>
+                </div>
+              ) : imageUrl ? (
+                <FittedImage src={imageUrl} alt="Uploaded junction frame" inParent={16 / 9}>
+                  <BoundingBoxes boxes={activeBoxes} reveal={false} />
+                </FittedImage>
               ) : (
-                <img
-                  src={imageUrl ?? clipImage}
-                  alt="Junction scene with tracked vehicles"
-                  className={cn(
-                    'absolute inset-0 h-full w-full',
-                    imageUrl ? 'object-contain' : 'object-cover',
-                  )}
-                />
+                <>
+                  <img
+                    src={clipImage}
+                    alt="Junction scene with tracked vehicles"
+                    className="absolute inset-0 h-full w-full object-cover"
+                  />
+                  <BoundingBoxes boxes={activeBoxes} reveal={false} />
+                </>
               )}
-              <BoundingBoxes boxes={activeBoxes} reveal={false} />
               {!videoUrl && (
                 <div className="absolute inset-x-0 bottom-0 flex items-center gap-3 bg-gradient-to-t from-navy-900/85 to-transparent p-3">
                   <button
@@ -397,7 +439,7 @@ export default function TrafficDetail() {
                   />
                 ))}
                 {analysis.events.length === 0 && (
-                  <span className="absolute inset-0 grid place-items-center font-mono text-[10px] uppercase tracking-eyebrow text-ink-faint">
+                  <span className="absolute inset-0 grid place-items-center text-[11.5px] text-ink-faint font-medium">
                     no violations on the timeline
                   </span>
                 )}
@@ -411,7 +453,7 @@ export default function TrafficDetail() {
             {citizen && (
               <div className="border-t border-line bg-danger-soft/40 px-5 py-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-md bg-danger px-2 py-0.5 text-[10px] font-bold uppercase tracking-eyebrow text-white">
+                  <span className="inline-flex items-center gap-1.5 rounded-md bg-danger px-2 py-0.5 text-[11.5px] font-bold text-white">
                     <span className="h-1.5 w-1.5 rounded-full bg-white" /> Violation reported
                   </span>
                   {reported.length > 0 ? (
@@ -425,15 +467,17 @@ export default function TrafficDetail() {
                     ))
                   ) : (
                     <span className="text-[11.5px] text-ink-soft">
-                      Type not tagged, an officer categorizes it on review.
+                      Type not tagged, an officer categorises it on review.
                     </span>
                   )}
                 </div>
                 {activeBoxes.length > 0 && (
                   <p className="mt-1.5 text-[10.5px] text-ink-faint">
                     {partial
-                      ? 'Green boxes are road users found by the on-device model. The red box is the one the reporter tapped, labelled with their tag, pending officer confirmation.'
-                      : "The red box marks where the reporter tapped. The label is the reporter's tag, pending officer confirmation."}
+                      ? 'Green boxes are road users found by the on-device model. Red boxes are the ones the AI flagged or the reporter tapped, labelled with the possible violation, pending officer confirmation.'
+                      : analysis.aiRead
+                        ? 'Red boxes mark where the AI saw a possible violation, or where the reporter tapped. Labels are possible violations, pending officer confirmation.'
+                        : "The red box marks where the reporter tapped. The label is the reporter's tag, pending officer confirmation."}
                   </p>
                 )}
               </div>
@@ -460,17 +504,17 @@ export default function TrafficDetail() {
                   value={s.violations}
                   tone={s.violations > 0 ? 'danger' : 'ink'}
                 />
-                <SummaryStat label={partial ? 'Not flagged' : 'Violation free'} value={s.violationFreeVehicles} tone="emerald" />
+                <SummaryStat label={partial ? 'Not flagged' : 'Violation-free'} value={s.violationFreeVehicles} tone="emerald" />
                 <SummaryStat label={partial ? 'Unflagged rate' : 'Compliance rate'} value={`${s.complianceRate}%`} tone="emerald" />
               </div>
               {partial ? (
-                <div className="border-t border-line px-5 py-3 font-mono text-[10.5px] uppercase tracking-eyebrow text-ink-faint">
+                <div className="border-t border-line px-5 py-3 text-[11.5px] text-ink-faint font-medium">
                   not read by this model: signal state · stop lines · lane lines · helmet count · number plates
                 </div>
               ) : (
-                <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-line px-5 py-3 font-mono text-[10.5px] uppercase tracking-eyebrow text-ink-faint">
+                <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-line px-5 py-3 text-[11.5px] text-ink-faint font-medium">
                   <span className="text-ink-soft">
-                    {isSample ? `plates read ${platesRead}/${vehicles.length}` : 'anpr in authority build only'}
+                    {isSample ? `plates read ${platesRead}/${vehicles.length}` : 'ANPR in authority build only'}
                   </span>
                   <span>signal {analysis.objects.signalState}</span>
                   <span>lights {analysis.objects.trafficLights}</span>
@@ -552,14 +596,14 @@ export default function TrafficDetail() {
                             </span>
                           </div>
                           {flagged ? (
-                            <p className="mt-1 font-mono text-[10.5px] font-bold uppercase tracking-eyebrow text-danger-ink">
+                            <p className="mt-1 text-[11.5px] font-bold text-danger-ink">
                               {reported.length
                                 ? reported.map((r) => VIOLATION_META[r]?.label ?? r).join(' + ')
                                 : 'Flagged by reporter'}{' '}
                               · pending officer review
                             </p>
                           ) : (
-                            <span className="mt-1 inline-flex items-center gap-1 rounded-[4px] bg-emerald-soft px-1.5 py-0.5 font-mono text-[9.5px] font-bold uppercase tracking-eyebrow text-emerald-ink">
+                            <span className="mt-1 inline-flex items-center gap-1 rounded-[4px] bg-emerald-soft px-1.5 py-0.5 text-[11.5px] font-bold text-emerald-ink">
                               <Check className="h-2.5 w-2.5" strokeWidth={3} /> No flag
                             </span>
                           )}
@@ -569,7 +613,7 @@ export default function TrafficDetail() {
                   })}
                 </ul>
                 {analysis.objects.people > 0 && (
-                  <div className="border-t border-line px-5 py-2.5 font-mono text-[10.5px] uppercase tracking-eyebrow text-ink-faint">
+                  <div className="border-t border-line px-5 py-2.5 text-[11.5px] text-ink-faint font-medium">
                     plus {analysis.objects.people} {analysis.objects.people === 1 ? 'person' : 'people'}{' '}
                     detected on foot
                   </div>
@@ -655,7 +699,7 @@ export default function TrafficDetail() {
                               activeEvent === f.id && 'ring-1 ring-danger',
                             )}
                           >
-                            <span className="font-mono text-[10.5px] font-bold uppercase tracking-eyebrow text-danger-ink">
+                            <span className="text-[11.5px] font-bold text-danger-ink">
                               {VIOLATION_META[f.type].label}
                             </span>
                             <span className="font-mono text-[10.5px] font-bold tabular-nums text-danger-ink">
@@ -669,25 +713,25 @@ export default function TrafficDetail() {
                         </p>
                       </div>
                     ) : (
-                      <span className="mt-1 inline-flex items-center gap-1 rounded-[4px] bg-emerald-soft px-1.5 py-0.5 font-mono text-[9.5px] font-bold uppercase tracking-eyebrow text-emerald-ink">
+                      <span className="mt-1 inline-flex items-center gap-1 rounded-[4px] bg-emerald-soft px-1.5 py-0.5 text-[11.5px] font-bold text-emerald-ink">
                         <Check className="h-2.5 w-2.5" strokeWidth={3} /> Compliant
                       </span>
                     )}
 
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <span className="font-mono text-[9px] font-bold uppercase tracking-eyebrow text-ink-faint">
+                      <span className="text-[11.5px] font-bold text-ink-faint">
                         Plate
                       </span>
                       {v.plate ? (
                         <>
-                          <span className="inline-flex items-center rounded-[4px] border border-ink/40 bg-white px-1.5 py-0.5 font-mono text-[11px] font-bold tracking-[0.12em] text-[#111]">
+                          <span className="inline-flex items-center rounded-[4px] border border-ink/40 bg-white px-1.5 py-0.5 text-[11px] font-bold text-[#111]">
                             {v.plate.number}
                           </span>
                           <span className="font-mono text-[10px] tabular-nums text-ink-faint">
                             ANPR {v.plate.confidence}%
                           </span>
                           {flagged && (
-                            <span className="inline-flex items-center gap-0.5 font-mono text-[10px] font-bold uppercase tracking-eyebrow text-emerald-ink">
+                            <span className="inline-flex items-center gap-0.5 text-[11.5px] font-bold text-emerald-ink">
                               <BadgeCheck className="h-3 w-3" /> logged for review
                             </span>
                           )}

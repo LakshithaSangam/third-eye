@@ -1,0 +1,97 @@
+rules_version = '2';
+
+// Third Eye data rules. Everything not listed here is denied.
+//
+//   reports/{id}   community feed: readable by any signed-in citizen; written by its owner;
+//                  other citizens may only ADD one confirmation (and close the case once enough agree)
+//   traffic/{id}   private to its owner and officers
+//   evidence/{id}  private to its owner and officers
+//   users/{uid}    the account's own profile / settings
+//
+// Officers are accounts with the custom claim  role: "officer"  (set by an administrator, never from the app).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // LAUNCH SWITCH: Firebase Auth puts phone_number in the token once the SMS code was really verified.
+    // While you are still testing with the fixed test code that claim is missing, so this is off.
+    // Before launch, change `return true` to `return request.auth.token.get('phone_number', '') != '';`
+    function phoneOk() {
+      return true;
+    }
+
+    function isOfficer() {
+      return signedIn() && request.auth.token.get('role', '') == 'officer';
+    }
+
+    function isOwner(data) {
+      return signedIn() && data.ownerUid == request.auth.uid;
+    }
+
+    function ownerUnchanged() {
+      return request.resource.data.ownerUid == resource.data.ownerUid;
+    }
+
+    function categoryOk(c) {
+      return c in ['pothole', 'garbage', 'waterlogging', 'damaged_road', 'broken_streetlight', 'public_safety', 'other'];
+    }
+
+    function validNewReport(id) {
+      let d = request.resource.data;
+      return d.ownerUid == request.auth.uid
+          && d.id == id
+          && d.title is string && d.title.size() > 0 && d.title.size() <= 200
+          && categoryOk(d.category)
+          && d.status == 'submitted'
+          && (!('description' in d) || (d.description is string && d.description.size() <= 4000))
+          && d.get('confirmations', []).size() == 0;
+    }
+
+    // another citizen adding one "fixed" / "still there" confirmation, and (once enough agree) closing the case
+    function communityUpdate() {
+      let before = resource.data;
+      let after = request.resource.data;
+      let beforeN = before.get('confirmations', []).size();
+      return ownerUnchanged()
+          && after.diff(before).affectedKeys().hasOnly(['confirmations', 'updatedAt', 'status', 'resolvedVia', 'timeline'])
+          && after.get('confirmations', []).size() == beforeN + 1
+          && after.confirmations[beforeN].verdict in ['fixed', 'still_there']
+          && (after.status == before.status
+              || (after.status == 'resolved' && after.get('resolvedVia', '') == 'community' && after.confirmations.size() >= 2));
+    }
+
+    match /reports/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && phoneOk() && validNewReport(id);
+      allow update: if signedIn() && phoneOk() && (
+          (isOwner(resource.data) && ownerUnchanged())
+          || (isOfficer() && ownerUnchanged())
+          || communityUpdate()
+      );
+      allow delete: if isOwner(resource.data);
+    }
+
+    match /traffic/{id} {
+      allow read: if isOwner(resource.data) || isOfficer();
+      allow create: if signedIn() && phoneOk() && request.resource.data.ownerUid == request.auth.uid;
+      allow update: if (isOwner(resource.data) || isOfficer()) && ownerUnchanged();
+      allow delete: if isOwner(resource.data);
+    }
+
+    match /evidence/{id} {
+      allow read: if isOwner(resource.data) || isOfficer();
+      allow create: if signedIn() && phoneOk() && request.resource.data.ownerUid == request.auth.uid;
+      allow update: if (isOwner(resource.data) || isOfficer()) && ownerUnchanged();
+      allow delete: if isOwner(resource.data);
+    }
+
+    match /users/{userId} {
+      allow read: if signedIn() && request.auth.uid == userId;
+      // an account can never give itself a role
+      allow write: if signedIn() && request.auth.uid == userId && !('role' in request.resource.data);
+    }
+  }
+}

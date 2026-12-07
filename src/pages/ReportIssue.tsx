@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { motion } from 'framer-motion'
@@ -10,6 +10,7 @@ import {
   Gauge,
   HelpCircle,
   ListChecks,
+  Loader2,
   MapPin,
   RefreshCw,
   RotateCcw,
@@ -26,16 +27,28 @@ import { CATEGORY_META, CATEGORY_ORDER, SAFETY_KIND_META, SAFETY_KIND_ORDER, SEV
 import { analyzeIssue, DETECTION_STAGES, DETECTION_MODEL } from '@/lib/ai'
 import { estimateRegions } from '@/lib/imageRegions'
 import { imageStats, regularityScore } from '@/lib/imageForensics'
-import { civicScene } from '@/lib/placeholders'
+import { civicDetectionBoxes, civicScene } from '@/lib/placeholders'
+import {
+  AI_FAILURE_COPY,
+  AiError,
+  aiAvailable,
+  detectIssues,
+  failureText,
+  sampleScene,
+  type AiScene,
+} from '@/lib/aiDetect'
 import { getCurrentLocation } from '@/lib/geo'
-import { cn, fmtCoords, fmtDateTime, shortId } from '@/lib/utils'
+import { clamp, cn, fmtCoords, fmtDateTime, shortId } from '@/lib/utils'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { Stepper, type StepState } from '@/components/ui/Stepper'
 import { Card, CardHeader } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { SeverityBadge } from '@/components/ui/Badge'
 import { FileDropzone } from '@/components/ui/FileDropzone'
 import { AnalyzingOverlay } from '@/components/ui/AnalyzingOverlay'
 import { BoundingBoxes } from '@/components/ui/BoundingBoxes'
+import { FittedImage } from '@/components/ui/FittedImage'
+import { prefetchForensicCues } from '@/lib/forensicAi'
 import { ConfidenceMeter } from '@/components/ui/ConfidenceMeter'
 import { AuthenticityPanel } from '@/components/ui/AuthenticityPanel'
 import { DetectionPipeline } from '@/components/ui/DetectionPipeline'
@@ -48,7 +61,7 @@ const REPORT_STEPS: WalkStep[] = [
   {
     icon: <Camera className="h-5 w-5" />,
     title: 'Add a photo of the issue',
-    body: "Use your camera or upload a picture. No photo handy? Tap 'Use a sample scene' and Third Eye fills in the category, title and description for you, so you can watch the whole flow first.",
+    body: "Use your camera or upload a picture. No photo handy? Tap “Use a sample scene” and Third Eye fills in the category, title and description for you, so you can watch the whole flow first.",
   },
   {
     icon: <MapPin className="h-5 w-5" />,
@@ -58,12 +71,12 @@ const REPORT_STEPS: WalkStep[] = [
   {
     icon: <ListChecks className="h-5 w-5" />,
     title: 'Pick a category and a short title',
-    body: 'Choose what kind of issue it is and give it a title. You do not set how serious it is, the AI grades severity from the photo.',
+    body: 'When AI auto-detect is on, it reads the photo and fills in the category, title and description for you. Change anything it gets wrong. You do not choose how serious it is up front. The AI grades severity from the photo.',
   },
   {
     icon: <ScanEye className="h-5 w-5" />,
     title: 'Submit and let the AI work',
-    body: 'Third Eye checks the photo is genuine, locates the defect, and grades how serious it is. Later, nearby citizens confirm with one tap once it has been fixed.',
+    body: 'Third Eye checks that the photo is genuine, locates the defect, and grades how serious it is. Later, nearby citizens confirm with one tap once it has been fixed.',
   },
 ]
 
@@ -86,16 +99,38 @@ const SAFETY_SEVERITY: Record<SafetyKind, Severity> = {
   unsafe_construction: 'medium',
   crowd: 'medium',
   public_disturbance: 'medium',
+  unsafe_area: 'medium',
 }
 
 type Phase = 'form' | 'analyzing' | 'result'
+
+interface Rect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+type DragMode = 'draw' | 'move' | 'nw' | 'ne' | 'sw' | 'se'
+/** smallest box the reporter can shrink to, as a share of the photo */
+const MIN_BOX = 0.04
+/** size of the box a plain tap places */
+const TAP_BOX = 0.2
+
+const AI_PREF_KEY = 'thirdeye:ai:autodetect'
+
+type AiState =
+  | { status: 'idle' }
+  | { status: 'running' }
+  | { status: 'done'; scene: AiScene }
+  | { status: 'ignored' }
+  | { status: 'unavailable' | 'error'; message: string }
 
 /** Pre-written details so the sample scene is a guided walk-through, not a form to fill. */
 const SAMPLE_PRESETS: Record<IssueCategory, { title: string; description: string }> = {
   pothole: {
     title: 'Deep pothole on the main road',
     description:
-      'Large pothole in the left lane near the bus stop. It gets worse after rain and two wheelers keep swerving around it into moving traffic.',
+      'Large pothole in the left lane near the bus stop. It gets worse after rain and two-wheelers keep swerving around it into moving traffic.',
   },
   damaged_road: {
     title: 'Road surface cracked and breaking up',
@@ -108,7 +143,7 @@ const SAMPLE_PRESETS: Record<IssueCategory, { title: string; description: string
       'Waste has been piling up by the kerb for several days. It is spilling onto the walkway and starting to smell.',
   },
   waterlogging: {
-    title: 'Water logging across the road',
+    title: 'Waterlogging across the road',
     description:
       'This stretch floods after rain and the water stays for hours. Vehicles slow to a crawl and the footpath is unusable.',
   },
@@ -124,7 +159,7 @@ const SAMPLE_PRESETS: Record<IssueCategory, { title: string; description: string
   },
   other: {
     title: 'Civic issue that needs a look',
-    description: 'Something here needs attention from the ward team. Adding a photo and location so it can be triaged.',
+    description: 'Something here needs attention from the ward team. A photo and location are attached so it can be triaged.',
   },
 }
 
@@ -137,7 +172,9 @@ export default function ReportIssue() {
   const [image, setImage] = useState<string | null>(null)
   const [imageSource, setImageSource] = useState<ImageSource>('upload')
   const [sampleSeed, setSampleSeed] = useState<string | null>(null)
-  const [marker, setMarker] = useState<{ x: number; y: number } | null>(null)
+  // the box the reporter drew around the issue (top left corner + size, 0..1)
+  const [marker, setMarker] = useState<Rect | null>(null)
+  const drag = useRef<{ mode: DragMode; sx: number; sy: number; start: Rect | null } | null>(null)
   const [markerSuggested, setMarkerSuggested] = useState(false)
   const [gridWarning, setGridWarning] = useState(false)
   const [pickedCats, setPickedCats] = useState<Set<IssueCategory>>(() => new Set(['pothole']))
@@ -145,6 +182,19 @@ export default function ReportIssue() {
   const [location, setLocation] = useState<GeoPoint | null>(null)
   const [locating, setLocating] = useState(true)
   const [capturedAt, setCapturedAt] = useState<string>(() => new Date().toISOString())
+
+  // AI auto-detect: reads the photo, suggests category / title / description /
+  // regions. Always optional, the reporter can edit all of it or mark by hand.
+  const [aiAvail, setAiAvail] = useState<boolean | null>(null)
+  const [aiOn, setAiOn] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(AI_PREF_KEY) !== 'off'
+    } catch {
+      return true
+    }
+  })
+  const [ai, setAi] = useState<AiState>({ status: 'idle' })
+  const aiRun = useRef(0)
 
   const [phase, setPhase] = useState<Phase>('form')
   const [stageIdx, setStageIdx] = useState(-1)
@@ -156,6 +206,7 @@ export default function ReportIssue() {
     register,
     handleSubmit,
     watch,
+    getValues,
     setValue,
     reset: resetForm,
     formState: { errors },
@@ -180,6 +231,81 @@ export default function ReportIssue() {
       }
       return next
     })
+
+  useEffect(() => {
+    void aiAvailable().then(setAiAvail)
+  }, [])
+
+  const setAiPref = (on: boolean) => {
+    setAiOn(on)
+    try {
+      localStorage.setItem(AI_PREF_KEY, on ? 'on' : 'off')
+    } catch {
+      /* ignore */
+    }
+  }
+
+  // what the AI panel and the on-photo estimate boxes are driven by. A sample
+  // scene has known content, so it gets a clearly labelled "known content" result.
+  const scene: AiScene | null = useMemo(() => {
+    if (imageSource === 'sample' && sampleSeed && image) {
+      return sampleScene({
+        category,
+        safetyKind,
+        title: SAMPLE_PRESETS[category].title,
+        description: SAMPLE_PRESETS[category].description,
+        regions: civicDetectionBoxes(sampleSeed, category, 'issue').map((b) => ({
+          x: b.x,
+          y: b.y,
+          w: b.w,
+          h: b.h,
+          label: b.label,
+        })),
+      })
+    }
+    return ai.status === 'done' ? ai.scene : null
+  }, [imageSource, sampleSeed, image, category, safetyKind, ai])
+  // dashed estimate boxes are drawn for real AI reads only, never for sample scenes
+  const aiRegions =
+    scene?.provider === 'remote' ? (scene.issues.find((i) => i.type === category)?.regions ?? []) : []
+  const aiMissingCategory =
+    scene?.provider === 'remote' && scene.issues.length > 0 && !scene.issues.some((i) => i.type === category)
+
+  const applyScene = (s: AiScene) => {
+    if (!s.issues.length) return
+    setPickedCats(new Set(s.issues.map((i) => i.type)))
+    const sk = s.issues.find((i) => i.type === 'public_safety')?.safetyKind
+    if (sk) setValue('safetyKind', sk)
+    // never overwrite something the reporter already typed
+    const cur = getValues()
+    if (!cur.title.trim()) setValue('title', s.title, { shouldValidate: true, shouldDirty: true })
+    if (!cur.description.trim()) setValue('description', s.description, { shouldDirty: true })
+  }
+
+  const runAi = async (dataUrl: string) => {
+    const run = ++aiRun.current
+    if (!aiOn) {
+      setAi({ status: 'idle' })
+      void suggestMarker(dataUrl)
+      return
+    }
+    setAi({ status: 'running' })
+    try {
+      const s = await detectIssues(dataUrl)
+      if (run !== aiRun.current) return
+      setAi({ status: 'done', scene: s })
+      applyScene(s)
+    } catch (e) {
+      if (run !== aiRun.current) return
+      const kind = e instanceof AiError ? e.kind : 'failed'
+      setAi({
+        status: kind === 'unavailable' ? 'unavailable' : 'error',
+        message: failureText(AI_FAILURE_COPY[kind], e),
+      })
+      // no AI: fall back to the on-device suggestion
+      void suggestMarker(dataUrl)
+    }
+  }
 
   const fetchLocation = async () => {
     setLocating(true)
@@ -232,6 +358,8 @@ export default function ReportIssue() {
   }, [category])
 
   const clearImage = () => {
+    aiRun.current++
+    setAi({ status: 'idle' })
     setImage(null)
     setImageSource('upload')
     setSampleSeed(null)
@@ -276,11 +404,78 @@ export default function ReportIssue() {
       const regions = await estimateRegions(dataUrl, category, 'suggest', 1)
       if (regions.length) {
         const r = regions[0]
-        setMarker({ x: r.x + r.w / 2, y: r.y + r.h / 2 })
+        setMarker({ x: r.x, y: r.y, w: r.w, h: r.h })
         setMarkerSuggested(true)
       }
     } catch {
       /* leave it to a manual tap */
+    }
+  }
+
+  // Draw, move and resize the reporter's box on the photo. A plain tap still
+  // drops a default-size box, so the old tap-to-mark flow keeps working.
+  const photoPoint = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    return {
+      x: clamp((e.clientX - r.left) / r.width, 0, 1),
+      y: clamp((e.clientY - r.top) / r.height, 0, 1),
+    }
+  }
+  const onPhotoDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const p = photoPoint(e)
+    const handle = (e.target as HTMLElement).dataset.h as DragMode | undefined
+    e.currentTarget.setPointerCapture(e.pointerId)
+    drag.current =
+      handle && marker
+        ? { mode: handle, sx: p.x, sy: p.y, start: marker }
+        : { mode: 'draw', sx: p.x, sy: p.y, start: null }
+    setGridWarning(false)
+  }
+  const onPhotoMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = drag.current
+    if (!d) return
+    const p = photoPoint(e)
+    if (d.mode === 'draw') {
+      const w = Math.abs(p.x - d.sx)
+      const h = Math.abs(p.y - d.sy)
+      if (w > 0.02 || h > 0.02) {
+        setMarker({ x: Math.min(d.sx, p.x), y: Math.min(d.sy, p.y), w: Math.max(w, MIN_BOX), h: Math.max(h, MIN_BOX) })
+        setMarkerSuggested(false)
+      }
+      return
+    }
+    const s = d.start as Rect
+    const dx = p.x - d.sx
+    const dy = p.y - d.sy
+    if (d.mode === 'move') {
+      setMarker({ ...s, x: clamp(s.x + dx, 0, 1 - s.w), y: clamp(s.y + dy, 0, 1 - s.h) })
+    } else {
+      let x0 = s.x
+      let y0 = s.y
+      let x1 = s.x + s.w
+      let y1 = s.y + s.h
+      if (d.mode.includes('w')) x0 = clamp(s.x + dx, 0, x1 - MIN_BOX)
+      if (d.mode.includes('e')) x1 = clamp(s.x + s.w + dx, x0 + MIN_BOX, 1)
+      if (d.mode.includes('n')) y0 = clamp(s.y + dy, 0, y1 - MIN_BOX)
+      if (d.mode.includes('s')) y1 = clamp(s.y + s.h + dy, y0 + MIN_BOX, 1)
+      setMarker({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 })
+    }
+    setMarkerSuggested(false)
+  }
+  const onPhotoUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = drag.current
+    drag.current = null
+    if (!d || d.mode !== 'draw') return
+    const p = photoPoint(e)
+    if (Math.abs(p.x - d.sx) <= 0.02 && Math.abs(p.y - d.sy) <= 0.02) {
+      // a plain tap: drop a default-size box centred on the tap
+      setMarker({
+        x: clamp(p.x - TAP_BOX / 2, 0, 1 - TAP_BOX),
+        y: clamp(p.y - TAP_BOX / 2, 0, 1 - TAP_BOX),
+        w: TAP_BOX,
+        h: TAP_BOX,
+      })
+      setMarkerSuggested(false)
     }
   }
 
@@ -353,6 +548,7 @@ export default function ReportIssue() {
       relaxed: hasDemoData,
       marker: imageSource !== 'sample' ? marker : null,
       markerAuto: markerSuggested,
+      ai: imageSource !== 'sample' && ai.status === 'done' ? ai.scene : null,
       onStage: (i) => setStageIdx(i),
     })
     setStageIdx(DETECTION_STAGES.length)
@@ -397,6 +593,7 @@ export default function ReportIssue() {
       />
 
       <PageHeader
+        kicker="New report"
         title="Report a civic issue"
         description="Capture or upload a photo. Location and time are recorded automatically, then Third Eye checks the image and grades it."
         actions={
@@ -419,6 +616,22 @@ export default function ReportIssue() {
           </>
         }
       />
+
+      {(() => {
+        const hasPhoto = !!image
+        const submitted = phase !== 'form'
+        const detailsDone = hasPhoto || canGoPhotoless
+        const st = (done: boolean, current: boolean): StepState => (done ? 'done' : current ? 'current' : 'todo')
+        return (
+          <Stepper
+            steps={[
+              { label: 'Add evidence', hint: 'Photo, location and time', state: st(hasPhoto || submitted, !hasPhoto && !submitted) },
+              { label: 'Describe it', hint: 'Category and title', state: st(submitted, detailsDone && !submitted) },
+              { label: 'Submit and grade', hint: 'Authenticity and severity', state: st(phase === 'result', phase === 'analyzing') },
+            ]}
+          />
+        )
+      })()}
 
       <div className="grid gap-6 lg:grid-cols-[1.35fr_1fr]">
         {/* Left: capture + analysis */}
@@ -447,7 +660,7 @@ export default function ReportIssue() {
             />
             <div className="p-4">
               {!image && phase !== 'form' ? (
-                <div className="flex flex-col items-center justify-center rounded-card border border-dashed border-line bg-canvas/50 px-6 py-12 text-center">
+                <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-line bg-ink/[0.02] px-6 py-12 text-center">
                   <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-soft text-amber-ink">
                     <Sparkles className="h-6 w-6" />
                   </span>
@@ -465,11 +678,28 @@ export default function ReportIssue() {
                       setImageSource(src)
                       setMarker(null)
                       setMarkerSuggested(false)
-                      void suggestMarker(d)
+                      // the authenticity read runs in the background on its own, apart from the issue AI
+                      void prefetchForensicCues(d)
+                      void runAi(d)
                     }}
                     label="Add a photo of the issue"
                     cameraOnly={strictCamera}
                   />
+                  {aiAvail && (
+                    <label className="flex cursor-pointer items-start gap-2 rounded-lg bg-canvas px-3 py-2 text-[11.5px] leading-relaxed text-ink-soft">
+                      <input
+                        type="checkbox"
+                        checked={aiOn}
+                        onChange={(e) => setAiPref(e.target.checked)}
+                        className="mt-0.5"
+                      />
+                      <span>
+                        <span className="font-semibold text-ink">AI auto-detect.</span> Reads your photo and fills
+                        in the category, title and description. The photo is sent to an AI service to do this.
+                        Turn it off to mark everything yourself.
+                      </span>
+                    </label>
+                  )}
                   <button
                     onClick={loadSample}
                     className="mx-auto flex items-center gap-1.5 text-[12px] font-semibold text-civic hover:underline"
@@ -485,50 +715,76 @@ export default function ReportIssue() {
               ) : (
                 <div>
                   <div className="relative overflow-hidden rounded-xl border border-line bg-navy-900">
-                    <div
+                    <FittedImage
+                      src={image}
+                      alt="Issue evidence"
                       className={cn(
-                        'relative aspect-[3/2] w-full',
-                        phase === 'form' && imageSource !== 'sample' && 'cursor-crosshair',
+                        phase === 'form' && imageSource !== 'sample' && 'cursor-crosshair touch-none select-none',
                       )}
-                      onClick={
-                        phase === 'form' && imageSource !== 'sample'
-                          ? (e) => {
-                              const r = e.currentTarget.getBoundingClientRect()
-                              setMarker({
-                                x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)),
-                                y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)),
-                              })
-                              setMarkerSuggested(false)
-                              setGridWarning(false)
-                            }
-                          : undefined
-                      }
+                      {...(phase === 'form' && imageSource !== 'sample'
+                        ? { onPointerDown: onPhotoDown, onPointerMove: onPhotoMove, onPointerUp: onPhotoUp }
+                        : {})}
                     >
-                      <img src={image} alt="Issue evidence" className="absolute inset-0 h-full w-full object-cover" />
                       {phase === 'result' && detection && <BoundingBoxes boxes={detection.boxes} />}
                       {phase === 'form' && marker && imageSource !== 'sample' && (
-                        <>
+                        <div
+                          data-h="move"
+                          className={cn(
+                            'absolute cursor-move rounded-md border-2 bg-danger/10',
+                            markerSuggested ? 'border-dashed border-amber' : 'border-danger',
+                          )}
+                          style={{
+                            left: `${marker.x * 100}%`,
+                            top: `${marker.y * 100}%`,
+                            width: `${marker.w * 100}%`,
+                            height: `${marker.h * 100}%`,
+                          }}
+                        >
                           <span
                             className={cn(
-                              'pointer-events-none absolute h-16 w-16 -translate-x-1/2 -translate-y-1/2 rounded-lg border-2 bg-danger/10',
-                              markerSuggested ? 'border-dashed border-amber' : 'border-danger',
-                            )}
-                            style={{ left: `${marker.x * 100}%`, top: `${marker.y * 100}%` }}
-                          />
-                          <span
-                            className={cn(
-                              'pointer-events-none absolute -translate-x-1/2 -translate-y-[calc(50%+34px)] whitespace-nowrap rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-eyebrow text-white',
+                              'pointer-events-none absolute left-0 top-0 max-w-full truncate rounded-br px-1.5 py-0.5 text-[11.5px] font-bold text-white',
                               markerSuggested ? 'bg-amber-ink' : 'bg-danger',
                             )}
-                            style={{ left: `${marker.x * 100}%`, top: `${marker.y * 100}%` }}
                           >
-                            {markerSuggested ? 'Suggested spot' : CATEGORY_META[category].detectLabel}
+                            {markerSuggested ? 'Suggested box' : CATEGORY_META[category].detectLabel}
                           </span>
-                        </>
+                          {(
+                            [
+                              ['nw', '-left-2.5 -top-2.5 cursor-nwse-resize'],
+                              ['ne', '-right-2.5 -top-2.5 cursor-nesw-resize'],
+                              ['sw', '-bottom-2.5 -left-2.5 cursor-nesw-resize'],
+                              ['se', '-bottom-2.5 -right-2.5 cursor-nwse-resize'],
+                            ] as const
+                          ).map(([h, pos]) => (
+                            <span
+                              key={h}
+                              data-h={h}
+                              className={cn('absolute h-5 w-5 rounded-sm border-2 border-danger bg-white shadow', pos)}
+                            />
+                          ))}
+                        </div>
                       )}
-                      {phase === 'form' && !marker && imageSource !== 'sample' && (
-                        <span className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center font-mono text-[10px] font-bold uppercase tracking-eyebrow text-white/70">
-                          Tap the issue on the photo
+                      {phase === 'form' &&
+                        !marker &&
+                        aiRegions.map((r, i) => (
+                          <span
+                            key={i}
+                            className="pointer-events-none absolute rounded-lg border-2 border-dashed border-amber bg-amber/10"
+                            style={{
+                              left: `${r.x * 100}%`,
+                              top: `${r.y * 100}%`,
+                              width: `${r.w * 100}%`,
+                              height: `${r.h * 100}%`,
+                            }}
+                          >
+                            <span className="absolute left-0 top-0 max-w-full truncate rounded-br bg-amber-ink px-1.5 py-0.5 text-[11.5px] font-bold text-white">
+                              AI estimate
+                            </span>
+                          </span>
+                        ))}
+                      {phase === 'form' && !marker && imageSource !== 'sample' && aiRegions.length === 0 && ai.status !== 'running' && (
+                        <span className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-[11.5px] font-bold text-white/70">
+                          Tap or drag to mark the issue
                         </span>
                       )}
                       <AnalyzingOverlay
@@ -538,7 +794,7 @@ export default function ReportIssue() {
                         stages={DETECTION_STAGES.map((s) => s.label)}
                         currentIndex={stageIdx}
                       />
-                    </div>
+                    </FittedImage>
                     <span className="absolute left-3 top-3 rounded-md bg-navy-900/70 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-white">
                       {imageSource === 'camera'
                         ? 'App camera'
@@ -547,16 +803,105 @@ export default function ReportIssue() {
                           : 'Uploaded file'}
                     </span>
                   </div>
-                  {phase === 'form' && imageSource !== 'sample' && gridWarning && !marker && (
-                    <div className="mt-2 flex items-start gap-2 rounded-lg border border-amber/40 bg-amber-soft/60 px-3 py-2 text-[11.5px] leading-relaxed text-amber-ink">
-                      <span className="mt-0.5 shrink-0">⚠</span>
-                      <span>
-                        This reads as a regular structure, most likely a drain grate, a grille or a
-                        round manhole cover, not a {CATEGORY_META[category].detectLabel.toLowerCase()}. If there
-                        is a real {CATEGORY_META[category].detectLabel.toLowerCase()} in the frame, tap it on the
-                        photo. Otherwise pick a different category or photo.
-                      </span>
+                  {/* only a rough on-device guess, so it is shown only when the AI reading is not available */}
+                  {phase === 'form' &&
+                    imageSource !== 'sample' &&
+                    gridWarning &&
+                    !marker &&
+                    ai.status !== 'running' &&
+                    ai.status !== 'done' && (
+                      <div className="mt-2 flex items-start gap-2 rounded-lg border border-amber/40 bg-amber-soft/60 px-3 py-2 text-[11.5px] leading-relaxed text-amber-ink">
+                        <span className="mt-0.5 shrink-0">⚠</span>
+                        <span>
+                          This is only a rough check on your device, and it can be wrong, for example on a wet or cracked
+                          road. The surface has a regular pattern, which can also mean a drain grate, a grille or a round
+                          manhole cover. If there is a real {CATEGORY_META[category].detectLabel.toLowerCase()} in the
+                          frame, tap it on the photo.
+                        </span>
+                      </div>
+                    )}
+                  {phase === 'form' && ai.status === 'running' && (
+                    <div className="mt-2 flex items-center gap-2 rounded-lg border border-civic/30 bg-civic/10 px-3 py-2 text-[11.5px] font-semibold text-navy">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" /> AI is reading the photo…
                     </div>
+                  )}
+                  {phase === 'form' && scene && (
+                    <div className="mt-2 rounded-xl border border-civic/30 bg-civic/10 p-3">
+                      <div className="flex items-start gap-2">
+                        <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-civic" />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[12.5px] font-bold text-navy">
+                            {scene.provider === 'sample' ? 'Sample scene · known content' : 'AI read of this photo'}
+                          </p>
+                          {scene.issues.length === 0 ? (
+                            <p className="mt-1 text-[12px] leading-relaxed text-ink-soft">
+                              The AI did not see a civic issue in this photo.
+                              {scene.sceneSummary ? ` It sees: ${scene.sceneSummary}` : ''} You can still choose a
+                              category and tap the issue yourself.
+                            </p>
+                          ) : (
+                            <ul className="mt-1 space-y-1.5">
+                              {scene.issues.map((i, n) => (
+                                <li key={n} className="text-[12px] leading-relaxed text-ink-soft">
+                                  <span className="font-semibold text-ink">
+                                    {CATEGORY_META[i.type].label}
+                                    {i.safetyKind ? ` (${SAFETY_KIND_META[i.safetyKind].label})` : ''}
+                                  </span>
+                                  {scene.provider === 'remote'
+                                    ? ` · ${i.confidence}% sure it is this · ${i.severity} severity`
+                                    : ` · ${i.severity} severity`}
+                                  {i.evidence && <span className="block text-[11.5px] text-ink-faint">{i.evidence}</span>}
+                                  {i.severityReason && (
+                                    <span className="block text-[11.5px] text-ink-faint">Severity: {i.severityReason}</span>
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          {scene.provider === 'remote' && scene.issues.length > 0 && (
+                            <p className="mt-2 text-[11.5px] leading-relaxed text-navy">
+                              Category, title and description are filled in for you. Change anything that is
+                              wrong. Dashed boxes are AI estimates, and drawing on the photo places your own box
+                              instead.
+                            </p>
+                          )}
+                          {scene.provider === 'remote' && !scene.verified && (
+                            <p className="mt-2 rounded-md bg-amber-soft/70 px-2 py-1.5 text-[11.5px] leading-relaxed text-amber-ink">
+                              The AI's second check did not run, so the box and the result are less certain. Check
+                              the box before you submit.
+                            </p>
+                          )}
+                          {aiMissingCategory && (
+                            <p className="mt-2 rounded-md bg-amber-soft/70 px-2 py-1.5 text-[11.5px] leading-relaxed text-amber-ink">
+                              The AI did not see {CATEGORY_META[category].detectLabel.toLowerCase()} in this photo.
+                              Tap it on the photo yourself if it is there, or switch category.
+                            </p>
+                          )}
+                          {scene.provider === 'remote' && (
+                            <div className="mt-2 flex items-center justify-between gap-2 text-[10.5px] text-ink-faint">
+                              <span className="truncate">Read by {scene.model}</span>
+                              <button
+                                type="button"
+                                onClick={() => setAi({ status: 'ignored' })}
+                                className="shrink-0 font-semibold hover:text-danger"
+                              >
+                                Ignore AI
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  {phase === 'form' && (ai.status === 'unavailable' || ai.status === 'error') && (
+                    <p className="mt-2 rounded-lg bg-canvas px-3 py-2 text-[11.5px] leading-relaxed text-ink-soft">
+                      {ai.message}
+                    </p>
+                  )}
+                  {phase === 'form' && ai.status === 'ignored' && (
+                    <p className="mt-2 rounded-lg bg-canvas px-3 py-2 text-[11.5px] leading-relaxed text-ink-soft">
+                      AI suggestion ignored. Mark the issue yourself by drawing a box on the photo.
+                    </p>
                   )}
                   {phase === 'form' && imageSource !== 'sample' && (
                     <p className="mt-2 flex items-center justify-between gap-2 text-[11px] text-ink-faint">
@@ -567,22 +912,35 @@ export default function ReportIssue() {
                         )}
                       >
                         {markerSuggested
-                          ? 'Suggested spot placed. Tap the photo to move it to the real issue.'
+                          ? 'Suggested box placed. Drag a corner to fit it, or draw your own.'
                           : marker
-                            ? '✓ Marked. The report will point to this spot.'
-                            : 'Tap the photo to mark where the issue is.'}
+                            ? '✓ Marked. Drag the box to move it, drag a corner to resize, or draw a new one.'
+                            : 'Drag on the photo to draw a box around the issue, or just tap it.'}
                       </span>
-                      {marker && (
+                      {marker ? (
                         <button
                           type="button"
                           onClick={() => {
                             setMarker(null)
                             setMarkerSuggested(false)
                           }}
-                          className="font-semibold text-ink-faint hover:text-danger"
+                          className="shrink-0 font-semibold text-ink-faint hover:text-danger"
                         >
                           Clear
                         </button>
+                      ) : (
+                        aiRegions.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMarker({ ...aiRegions[0] })
+                              setMarkerSuggested(false)
+                            }}
+                            className="shrink-0 font-semibold text-civic hover:underline"
+                          >
+                            Adjust AI box
+                          </button>
+                        )
                       )}
                     </p>
                   )}
@@ -592,7 +950,9 @@ export default function ReportIssue() {
                         ? 'Marked regions map to the defects in the sample scene.'
                         : marker
                           ? 'The box is where you marked the issue.'
-                          : 'Regions are estimated from image contrast and texture. They are a guide, not an exact outline.'}
+                          : detection.model.startsWith('AI vision')
+                            ? 'Outlines are the AI vision model’s estimate. They are a guide, not an exact boundary.'
+                            : 'Regions are estimated from image contrast and texture. They are a guide, not an exact outline.'}
                     </p>
                   )}
                   {imageSource === 'sample' && phase === 'form' && (
@@ -698,7 +1058,7 @@ export default function ReportIssue() {
                           <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-3">
                             {detection.facts.map((f) => (
                               <div key={f.label} className="bg-paper px-4 py-3">
-                                <p className="text-[10.5px] font-semibold uppercase tracking-wide text-ink-faint">
+                                <p className="text-[12px] font-semibold text-ink-faint">
                                   {f.label}
                                 </p>
                                 <p className="mt-0.5 text-[13px] font-bold text-ink">{f.value}</p>
@@ -743,7 +1103,7 @@ export default function ReportIssue() {
                   <Button size="sm" variant="secondary" onClick={resetAll}>
                     <RotateCcw className="h-3.5 w-3.5" /> Report another
                   </Button>
-                  <Button size="sm" onClick={() => navigate(`/reports/${newReportId.current}`)}>
+                  <Button size="sm" arrow onClick={() => navigate(`/reports/${newReportId.current}`)}>
                     Open full report
                   </Button>
                 </div>
@@ -771,7 +1131,7 @@ export default function ReportIssue() {
                   <Button size="sm" variant="secondary" onClick={resetAll}>
                     <RotateCcw className="h-3.5 w-3.5" /> Report another
                   </Button>
-                  <Button size="sm" onClick={() => navigate(`/reports/${newReportId.current}`)}>
+                  <Button size="sm" arrow onClick={() => navigate(`/reports/${newReportId.current}`)}>
                     Open full report
                   </Button>
                 </div>
@@ -919,6 +1279,7 @@ export default function ReportIssue() {
               <Button
                 type="submit"
                 block
+                arrow
                 size="lg"
                 loading={phase === 'analyzing'}
                 disabled={(!image && !canGoPhotoless) || !location || phase !== 'form'}

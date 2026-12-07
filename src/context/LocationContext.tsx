@@ -26,6 +26,9 @@ const SUBS_KEY = 'thirdeye:alertcats' // JSON array of subscribed categories
 const OFFICER_KEY = 'thirdeye:officerview' // '1' shows the municipal Ward Analytics view
 const STRICT_KEY = 'thirdeye:strictcamera' // '1' = new reports must use the in-app camera
 const DETECT_KEY = 'thirdeye:detectthreshold' // Stage 1 confidence gate (default 85)
+const CONSENT_KEY = 'thirdeye:location:consent' // 'granted' | 'declined', absent until the user answers
+
+export type LocationConsent = 'unknown' | 'granted' | 'declined'
 
 interface LocationValue {
   locality: Locality
@@ -34,6 +37,9 @@ interface LocationValue {
   manual: boolean
   /** the device is currently supplying live position fixes */
   gpsLive: boolean
+  /** has the user agreed to the app using their location? Nothing reads it until they say yes. */
+  locationConsent: LocationConsent
+  setLocationConsent: (c: Exclude<LocationConsent, 'unknown'>) => void
   /** a detected area that is not in the curated list (from GPS / reverse geocode) */
   detected: Locality | null
   /** pass a locality id to pin it, or null to return to automatic (GPS) */
@@ -110,12 +116,33 @@ export function LocationProvider({ children }: { children: ReactNode }) {
     }
   })
   const [gpsLive, setGpsLive] = useState(false)
+  const [locationConsent, setLocationConsentState] = useState<LocationConsent>(() => {
+    try {
+      const v = localStorage.getItem(CONSENT_KEY)
+      return v === 'granted' || v === 'declined' ? v : 'unknown'
+    } catch {
+      return 'unknown'
+    }
+  })
+  const setLocationConsent = useCallback((c: Exclude<LocationConsent, 'unknown'>) => {
+    setLocationConsentState(c)
+    try {
+      localStorage.setItem(CONSENT_KEY, c)
+    } catch {
+      /* ignore */
+    }
+  }, [])
   const watchId = useRef<number | null>(null)
   const lastGeo = useRef<{ at: number; lat: number; lng: number }>({ at: 0, lat: 0, lng: 0 })
 
   // live GPS follow. The offline nearest area updates on every fix; a throttled
   // online reverse-geocode refines it to the real suburb / city when possible.
   useEffect(() => {
+    // Nothing touches the device's location until the user has said yes
+    if (locationConsent !== 'granted') {
+      setGpsLive(false)
+      return
+    }
     if (typeof navigator === 'undefined' || !navigator.geolocation) return
 
     const onFix = (pos: GeolocationPosition) => {
@@ -151,7 +178,7 @@ export function LocationProvider({ children }: { children: ReactNode }) {
     return () => {
       if (watchId.current != null) navigator.geolocation.clearWatch(watchId.current)
     }
-  }, [])
+  }, [locationConsent])
 
   const setLocality = useCallback((id: string | null) => {
     setManualId(id)
@@ -220,6 +247,8 @@ export function LocationProvider({ children }: { children: ReactNode }) {
       localities: LOCALITIES,
       manual: manualId != null,
       gpsLive,
+      locationConsent,
+      setLocationConsent,
       detected,
       setLocality,
       subscribed,
@@ -239,6 +268,8 @@ export function LocationProvider({ children }: { children: ReactNode }) {
     autoLoc,
     gpsLoc,
     gpsLive,
+    locationConsent,
+    setLocationConsent,
     subscribed,
     officerView,
     strictCamera,

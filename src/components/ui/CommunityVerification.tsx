@@ -19,6 +19,7 @@ import { recheckDefect, RECHECK_STAGES } from '@/lib/ai'
 import { civicScene } from '@/lib/placeholders'
 import { fmtRelative, seededRandom } from '@/lib/utils'
 import { cn } from '@/lib/utils'
+import { useDemoTools } from '@/lib/useDemoTools'
 import { Card, CardHeader } from './Card'
 import { Button } from './Button'
 import { ProgressBar } from './ProgressBar'
@@ -61,6 +62,7 @@ export function CommunityVerification({
   report: Report
   autoVerify?: boolean
 }) {
+  const demoTools = useDemoTools()
   const { addConfirmation } = useStore()
   const toast = useToast()
   const { user } = useAuth()
@@ -162,7 +164,7 @@ export function CommunityVerification({
         {confs.length > 0 && (
           <div className="flex items-center justify-between rounded-xl border border-civic/20 bg-civic-50 px-3.5 py-2.5">
             <div>
-              <p className="font-mono text-[10px] uppercase tracking-eyebrow text-civic-600">
+              <p className="text-[11.5px] text-civic-600 font-medium">
                 Community confidence
               </p>
               <p className="font-mono text-[22px] font-bold tabular-nums leading-none text-civic-600">
@@ -306,7 +308,7 @@ export function CommunityVerification({
           <div className="relative mt-3">
             {photo ? (
               <div className="relative overflow-hidden rounded-xl border border-line">
-                <img src={photo} alt="Follow up" className="aspect-[3/2] w-full object-cover" />
+                <img src={photo} alt="Follow-up" className="aspect-[3/2] w-full object-cover" />
                 <button
                   onClick={() => setPhoto(null)}
                   className="absolute right-2 top-2 rounded-lg bg-navy-900/70 p-1.5 text-white hover:bg-danger"
@@ -341,8 +343,8 @@ export function CommunityVerification({
             )}
             <AnalyzingOverlay
               active={checking}
-              title="Checking the follow up photo"
-              model="ThirdEye Vision 2.4 · single frame recheck"
+              title="Checking the follow-up photo"
+              model="ThirdEye Vision 2.4 · single-frame recheck"
               stages={RECHECK_STAGES.map((s) => s.label)}
               currentIndex={stageIdx}
             />
@@ -353,6 +355,7 @@ export function CommunityVerification({
           </Button>
         </div>
 
+        {demoTools && (
         <div className="flex items-center justify-between gap-3 rounded-xl bg-navy-50 px-3 py-2.5">
           <p className="flex items-center gap-1.5 text-[11px] text-navy">
             <ShieldQuestion className="h-3.5 w-3.5" />
@@ -366,6 +369,7 @@ export function CommunityVerification({
             Simulate nearby confirmations
           </button>
         </div>
+        )}
       </div>
     </Card>
   )

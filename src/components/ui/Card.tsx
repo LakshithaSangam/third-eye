@@ -45,7 +45,7 @@ export function CardHeader({
   return (
     <div
       className={cn(
-        'flex items-start justify-between gap-4 border-b border-line px-5 py-3.5',
+        'flex items-start justify-between gap-4 border-b border-line/70 px-5 py-4',
         className,
       )}
     >
@@ -57,7 +57,7 @@ export function CardHeader({
         )}
         <div>
           {kicker && <p className="eyebrow mb-0.5">{kicker}</p>}
-          <h3 className="text-[14px] font-bold tracking-tight text-ink">{title}</h3>
+          <h3 className="text-[15px] font-semibold tracking-tight text-ink">{title}</h3>
           {subtitle && <p className="mt-0.5 text-[12.5px] leading-snug text-ink-soft">{subtitle}</p>}
         </div>
       </div>

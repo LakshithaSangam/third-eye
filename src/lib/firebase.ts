@@ -4,7 +4,13 @@ import {
   GoogleAuthProvider,
   type Auth,
 } from 'firebase/auth'
-import { getFirestore, type Firestore } from 'firebase/firestore'
+import {
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  type Firestore,
+} from 'firebase/firestore'
 
 const config = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -16,6 +22,8 @@ const config = {
 }
 
 export const firebaseEnabled = Boolean(config.apiKey && config.projectId && config.appId)
+/** Reports, traffic and evidence live in Firestore + Storage (see data/cloudSync.ts). Off unless the deploy asks for it. */
+export const cloudDataEnabled = firebaseEnabled && import.meta.env.VITE_USE_FIRESTORE === 'true'
 
 let app: FirebaseApp | null = null
 let auth: Auth | null = null
@@ -25,7 +33,10 @@ let googleProvider: GoogleAuthProvider | null = null
 if (firebaseEnabled) {
   app = initializeApp(config)
   auth = getAuth(app)
-  db = getFirestore(app)
+  // with the shared database on, keep a local cache so the app still opens and shows data with no signal, across tabs
+  db = cloudDataEnabled
+    ? initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) })
+    : getFirestore(app)
   googleProvider = new GoogleAuthProvider()
   googleProvider.setCustomParameters({ prompt: 'select_account' })
 }

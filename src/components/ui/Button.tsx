@@ -1,4 +1,5 @@
 import { forwardRef, type ButtonHTMLAttributes } from 'react'
+import { ArrowRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Aperture } from './Logo'
 
@@ -10,36 +11,57 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: Size
   loading?: boolean
   block?: boolean
+  /** adds an arrow that slides out and back in on hover, for the main "go" actions */
+  arrow?: boolean
 }
 
+/**
+ * Each kind of button has its own feel (see FxEngine for the pointer behaviour):
+ *  primary / danger  magnetic: leans toward the cursor, label rolls, a light sweeps across, soft glow swells
+ *  secondary         a spotlight follows the cursor across the glass
+ *  subtle / ghost    quiet: colour wash only, still a tactile press
+ */
 const VARIANTS: Record<Variant, string> = {
   primary:
-    'bg-civic text-white shadow-sm ring-1 ring-inset ring-white/10 hover:bg-civic-600 active:bg-civic-600 disabled:bg-civic/50',
+    'btn-shine bg-gradient-to-b from-civic-bright to-civic text-civic-on shadow-[0_1px_0_rgb(255_255_255/0.18)_inset,0_8px_20px_-8px_rgb(var(--c-civic)/0.7)] hover:shadow-[0_1px_0_rgb(255_255_255/0.2)_inset,0_16px_36px_-8px_rgb(var(--c-civic)/0.95)] hover:-translate-y-px disabled:opacity-50 disabled:shadow-none',
   secondary:
-    'bg-paper text-navy border border-line shadow-sm hover:border-civic hover:text-civic active:bg-canvas',
+    'fx-spot bg-ink/[0.04] text-ink border border-line shadow-sm backdrop-blur hover:border-civic/50 hover:bg-civic/10 hover:text-civic-600 active:bg-civic/15',
   ghost: 'text-ink-soft hover:bg-navy-50 hover:text-navy',
-  danger: 'bg-danger text-white shadow-sm hover:brightness-95 active:brightness-90',
-  subtle: 'bg-navy-50 text-navy hover:bg-navy-100',
+  danger: 'btn-shine bg-danger text-white shadow-sm hover:shadow-[0_14px_30px_-10px_rgb(var(--c-danger)/0.9)] hover:-translate-y-px active:brightness-90',
+  subtle: 'bg-civic/10 text-civic-600 hover:bg-civic/20',
 }
 
 const SIZES: Record<Size, string> = {
-  sm: 'h-8 px-3 text-[12.5px] rounded-[7px] gap-1.5',
-  md: 'h-10 px-4 text-[13.5px] rounded-lg gap-2',
-  lg: 'h-12 px-5 text-[15px] rounded-lg gap-2',
+  sm: 'h-9 px-3.5 text-[13px] rounded-xl gap-1.5',
+  md: 'h-11 px-5 text-[14px] rounded-xl gap-2',
+  lg: 'h-12 px-6 text-[15px] rounded-2xl gap-2',
 }
 
+const MAGNETIC: Partial<Record<Variant, string>> = { primary: '0.22', danger: '0.18', secondary: '0.12', subtle: '0.12' }
+
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = 'primary', size = 'md', loading, block, className, children, disabled, ...rest },
+  { variant = 'primary', size = 'md', loading, block, arrow, className, children, disabled, ...rest },
   ref,
 ) {
+  // plain text labels roll up to reveal a twin on hover; labels that carry icons or markup are left exactly as they are
+  const label =
+    typeof children === 'string' && (variant === 'primary' || variant === 'danger') ? (
+      <span className="btn-roll">
+        <span>{children}</span>
+        <span aria-hidden>{children}</span>
+      </span>
+    ) : (
+      children
+    )
   return (
     <button
       ref={ref}
       disabled={disabled || loading}
+      data-magnetic={MAGNETIC[variant]}
+      data-ripple
       className={cn(
-        'inline-flex select-none items-center justify-center font-semibold transition-all duration-150',
+        'relative inline-flex select-none items-center justify-center overflow-hidden font-semibold transition-[background-color,border-color,color,box-shadow,transform,filter,opacity] duration-200 ease-out',
         'focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-70',
-        'active:scale-[0.98]',
         VARIANTS[variant],
         SIZES[size],
         block && 'w-full',
@@ -47,8 +69,16 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       )}
       {...rest}
     >
-      {loading && <Aperture className="h-4 w-4" />}
-      {children}
+      <span data-mag-inner className="relative z-[1] inline-flex items-center justify-center gap-[inherit]">
+        {loading && <Aperture className="h-4 w-4" />}
+        {label}
+        {arrow && !loading && (
+          <span className="btn-arrow" aria-hidden>
+            <ArrowRight />
+            <ArrowRight />
+          </span>
+        )}
+      </span>
     </button>
   )
 })
