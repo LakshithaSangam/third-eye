@@ -4,6 +4,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": { "api/analyze-*.ts": { "maxDuration": 60 } },
+  "redirects": [{ "source": "/try", "destination": "https://governments-utilize-convergence-ericsson.trycloudflare.com/", "permanent": false }],
   "rewrites": [
     { "source": "/__/auth/:path*", "destination": "https://third-eye-1754d.firebaseapp.com/__/auth/:path*" },
     { "source": "/__/firebase/:path*", "destination": "https://third-eye-1754d.firebaseapp.com/__/firebase/:path*" },
