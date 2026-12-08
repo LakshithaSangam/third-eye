@@ -90,6 +90,13 @@ const CITY: Key[] = [{ t: 3.0, v: 1 }, { t: 3.45, v: 0, e: dissolve }]
 const SAFETY: Key[] = [{ t: 3.7, v: 1 }, { t: TOTAL, v: 0 }] // only matters if the hole somehow did not cover the screen
 const WING_PARALLAX = 1.16 // the wings are nearer the camera than the iris, so they rush past faster
 
+/* ---- the idle screensaver replays parts of the same timeline (see IdleScreensaver) ---- */
+const REST = 0.5 // the eye is fully in, open, at its normal size
+const BLINK_END = 0.96 // …and this is just after blink 1
+const PUSH_START = 1.54 // from here: the narrowing, blink 3 and the travel through the iris, to the end
+const IDLE_BLINK_SLOWDOWN = 1.7 // the same blink, a little slower
+const IDLE_BLINK_PAUSE = 2800 // ms the eye stays open between blinks
+
 /* ---- shapes that follow the lids ---- */
 const lidY = (y: number, o: number) => MID + (1 - o) * DROP + (y - MID) * o
 
@@ -146,7 +153,7 @@ function readSwitch(): string | null {
 
 const waiting = new Set<() => void>()
 let revealing = false
-const introIsOver = () => finished || revealing || readSwitch() === 'off'
+export const introIsOver = () => finished || revealing || readSwitch() === 'off'
 function wakeWaiting() {
   waiting.forEach((w) => w())
   waiting.clear()
@@ -199,7 +206,18 @@ function frame() {
   return { vw, vh, fit, lnZoom: Math.log(cover * 2) }
 }
 
-function Intro({ mode, onDone }: { mode: string | null; onDone: () => void }) {
+export function Intro({
+  mode,
+  onDone,
+  idle,
+}: {
+  mode: string | null
+  onDone: () => void
+  /** screensaver use: blink in place until `waking` turns true, then play the travel into the app */
+  idle?: { waking: boolean }
+}) {
+  const isIdle = !!idle
+  const waking = !!idle?.waking
   const reduce = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, [])
   const freeze = mode?.startsWith('t=') ? Number(mode.slice(2)) : null
   const total = reduce ? REDUCED_TOTAL : TOTAL
@@ -214,7 +232,7 @@ function Intro({ mode, onDone }: { mode: string | null; onDone: () => void }) {
   }, [])
 
   /* the single clock everything is derived from */
-  const t = useMotionValue(freeze ?? 0)
+  const t = useMotionValue(isIdle ? REST : (freeze ?? 0))
   const open = useTransform(t, (s) => (reduce ? 1 : track(s, OPEN)))
   const appear = useTransform(t, (s) => track(s, reduce ? [{ t: 0, v: 0 }, { t: 0.5, v: 1, e: easeOutExpo }] : APPEAR))
   const city = useTransform(t, (s) => (reduce ? 1 : track(s, CITY)))
@@ -252,7 +270,7 @@ function Intro({ mode, onDone }: { mode: string | null; onDone: () => void }) {
   const lashOpacity = useTransform(open, (o) => Math.max(0, Math.min(1, (0.985 - o) * 12)))
 
   useEffect(() => {
-    if (freeze !== null) return
+    if (freeze !== null || isIdle) return
     const html = document.documentElement
     const root = document.getElementById('root')
     const prevOverflow = html.style.overflow
@@ -302,13 +320,66 @@ function Intro({ mode, onDone }: { mode: string | null; onDone: () => void }) {
         html.style.overflow = prevOverflow
       }
     }
-  }, [freeze, reduce, t, total, onDone])
+  }, [freeze, isIdle, reduce, t, total, onDone])
+
+  /* screensaver, waiting: only the blink repeats. Nothing animates between blinks */
+  useEffect(() => {
+    if (!isIdle || waking || reduce) return
+    let timer = 0
+    let controls: ReturnType<typeof animate> | null = null
+    const blink = () => {
+      t.set(REST)
+      controls = animate(t, BLINK_END, {
+        duration: (BLINK_END - REST) * IDLE_BLINK_SLOWDOWN,
+        ease: 'linear',
+        onComplete: () => {
+          timer = window.setTimeout(blink, IDLE_BLINK_PAUSE)
+        },
+      })
+    }
+    timer = window.setTimeout(blink, 1200)
+    return () => {
+      window.clearTimeout(timer)
+      controls?.stop()
+    }
+  }, [isIdle, waking, reduce, t])
+
+  /* screensaver, woken: the same ending as the opening sequence */
+  useEffect(() => {
+    if (!waking) return
+    const root = document.getElementById('root')
+    let controls: ReturnType<typeof animate> | null = null
+    let rootAnim: Animation | null = null
+    const push = () => {
+      const from = reduce ? 0.9 : PUSH_START
+      t.set(from)
+      controls = animate(t, total, { duration: total - from, ease: 'linear', onComplete: onDone })
+      if (reduce || !root) return
+      // a scrolled page only fades back in: scaling it would move its fixed bars for a moment
+      const scrolls = document.documentElement.scrollHeight > window.innerHeight + 1
+      rootAnim = root.animate(
+        scrolls
+          ? [{ opacity: 0 }, { opacity: 1 }]
+          : [{ transform: 'scale(1.05)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }],
+        { duration: 750, delay: (3.0 - PUSH_START) * 1000, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)', fill: 'backwards' },
+      )
+    }
+    const now = t.get()
+    // woken in the middle of a blink: let the lids finish opening first, so nothing jumps
+    if (!reduce && now > REST && now < BLINK_END) {
+      controls = animate(t, BLINK_END, { duration: BLINK_END - now, ease: 'linear', onComplete: push })
+    } else push()
+    return () => {
+      controls?.stop()
+      rootAnim?.cancel()
+    }
+  }, [waking, reduce, t, total, onDone])
 
   const ID = 'te'
   return (
     <motion.div
       role="status"
-      aria-label="Third Eye is loading"
+      aria-label={isIdle ? 'Third Eye screensaver. Move, tap or press a key to continue' : 'Third Eye is loading'}
       data-splash
       className="fixed inset-0 z-[300] overflow-hidden"
       style={{ opacity: overlay, touchAction: 'none', color: ink }}

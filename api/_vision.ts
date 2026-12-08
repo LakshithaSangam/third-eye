@@ -31,10 +31,13 @@ export interface VisionRequest {
 }
 
 const DEFAULT_ANTHROPIC_MODEL = 'claude-opus-5-5'
-const DEFAULT_GEMINI_MODEL = 'gemini-3.1-flash-lite'
+const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite'
 /** Tried in order when the main model is overloaded or out of quota. The free tier counts each model
  *  separately, so a second model is often available when the first says "high demand". */
-const GEMINI_FALLBACKS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash']
+const GEMINI_FALLBACKS = ['gemini-flash-lite-latest', 'gemini-3.6-flash', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite']
+/** one stuck request must not hold up the others, and the whole chain has to end while the user is still waiting */
+const GEMINI_TRY_MS = 20_000
+const GEMINI_TOTAL_MS = 45_000
 
 export function provider(): 'gemini' | 'anthropic' | null {
   const hasG = !!process.env.GEMINI_API_KEY
@@ -64,11 +67,14 @@ const retryable = (r: VisionResult) =>
 export async function runVision(req: VisionRequest): Promise<VisionResult> {
   if (provider() !== 'gemini') return viaAnthropic(req)
   const main = process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL
-  const chain = [main, main, ...GEMINI_FALLBACKS.filter((m) => m !== main)]
+  // the main model gets a second go at the end, which covers a short network drop
+  const chain = [main, ...GEMINI_FALLBACKS.filter((m) => m !== main), main]
+  const started = Date.now()
   let last: VisionResult = { status: 502, body: { error: 'upstream' } }
   for (let i = 0; i < chain.length; i++) {
+    if (i > 0 && Date.now() - started > GEMINI_TOTAL_MS) break
     // a short pause before the retry on the same model, none when switching model
-    if (i === 1) await new Promise((r) => setTimeout(r, 700))
+    if (i === chain.length - 1) await new Promise((r) => setTimeout(r, 1500))
     last = await viaGemini(req, chain[i])
     if (!retryable(last)) return last
     console.error(`vision: ${chain[i]} unavailable (${last.status} ${String(last.body.error)}), trying the next option`)
@@ -82,6 +88,7 @@ async function viaGemini(req: VisionRequest, model: string): Promise<VisionResul
   try {
     res = await fetch(url, {
       method: 'POST',
+      signal: AbortSignal.timeout(GEMINI_TRY_MS),
       headers: { 'content-type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY ?? '' },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: `${req.system}\n\n${req.shapeHint}` }] },
@@ -106,9 +113,15 @@ async function viaGemini(req: VisionRequest, model: string): Promise<VisionResul
     return { status: 502, body: { error: 'upstream' } }
   }
 
-  const data = (await res.json()) as {
+  let data: {
     promptFeedback?: { blockReason?: string }
     candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] } }[]
+  }
+  try {
+    data = (await res.json()) as typeof data
+  } catch (e) {
+    console.error('gemini reply cut short', e instanceof Error ? e.message : e)
+    return { status: 502, body: { error: 'upstream' } }
   }
   const cand = data.candidates?.[0]
   if (data.promptFeedback?.blockReason || cand?.finishReason === 'SAFETY' || cand?.finishReason === 'PROHIBITED_CONTENT')

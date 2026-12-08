@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { MotionConfig } from 'framer-motion'
 import { FxEngine } from '@/components/fx/FxEngine'
 import { SplashScreen } from '@/components/ui/SplashScreen'
+import { IdleScreensaver } from '@/components/ui/IdleScreensaver'
 import { ThemeProvider } from '@/context/ThemeContext'
 import { AuthProvider, useAuth } from '@/context/AuthContext'
 import { KycProvider, useKyc } from '@/context/KycContext'
@@ -141,6 +142,7 @@ export default function App() {
               <Shell />
               <FxEngine />
               <SplashScreen />
+              <IdleScreensaver />
             </ToastProvider>
           </KycProvider>
         </AuthProvider>

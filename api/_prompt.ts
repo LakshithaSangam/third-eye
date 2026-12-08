@@ -13,7 +13,8 @@ Issue types:
 Rules:
 - Only report what you can actually see. If the photo shows no civic issue, or is not a street or public-space scene at all, return an empty issues list and say so in sceneSummary. Do not stretch to find a problem.
 - A drain grate, a manhole cover, a speed bump, a shadow, a wet patch or a road marking is not a pothole.
-- A few small stones or a bit of loose gravel at the road edge is not a hazard. Do not report it as public_safety. Report an object as a road obstruction only when it is large enough that a vehicle would have to steer around it.
+- Before saying there is no issue, scan the whole road surface, shoulder and footpath for things that should not be there. Loose rocks, boulders, bricks, concrete blocks, fallen branches or construction debris lying on the road or its shoulder ARE an issue: report public_safety with safetyKind "road_obstruction", even if there are only one or two. A rock about the size of a head or larger can throw a two wheeler, so it counts. Night lighting with an orange or yellow cast does not make an object any less real.
+- Only fine gravel, pebbles or dust is not a hazard. Do not report that.
 - A photo can show more than one issue. List each one, most important first, at most three.
 - Do NOT rate severity yourself. Instead report the facts below, and the app works out severity from them:
   - sizeVsLane: how big the issue is compared with a traffic lane. "tiny" is smaller than a shoebox, "small" is up to the size of a tyre, "medium" is up to about half a lane wide, "large" is a lane wide or more.
